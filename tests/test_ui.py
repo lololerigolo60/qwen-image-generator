@@ -1,0 +1,1140 @@
+# Tests UI : decoupage en lots de la galerie (T1.3), conversion meta ->
+# reglages (T1.2), alimentation de l'index historique, rotation
+# erreurs.log (D9). Sans fenetre Tk : seules les logiques pures sont testees.
+
+
+# ------------------------------------------------- T1.2 : meta PNG -> reglages
+
+def test_reglages_depuis_meta_seed_aleatoire():
+    """Les metadonnees d'un PNG (format _sauver_images) deviennent des
+    reglages d'application ; seed aleatoire -> seed -1 (la seed reelle
+    42 est ignoree) ; les cles absentes de la meta ne sont pas rendues."""
+    import ui
+
+    meta = {"prompt": "un chat", "prompt_negatif": "flou",
+            "seed_demandee": -1, "seed_aleatoire": True, "steps": 30,
+            "cfg": 7.5, "largeur": 1024, "hauteur": 1024,
+            "nombre_images": 2, "seed": 42}
+    r = ui._reglages_depuis_meta(meta)
+
+    assert r["prompt"] == "un chat"
+    assert r["prompt_negatif"] == "flou"
+    assert r["resolution"] == "1:1 (1024)"  # 1024x1024 -> cle RESOLUTIONS
+    assert r["steps"] == 30
+    assert r["cfg"] == 7.5
+    assert r["nombre_images"] == 2
+    assert r["seed"] == -1
+    assert "offload" not in r  # non grave dans la meta : reste celui de l'UI
+
+
+def test_reglages_depuis_meta_seed_fixe_et_valeurs_textuelles():
+    """Seed fixe : seed_demandee redevient la seed de l'UI. Valeurs sous
+    forme de chaines (residu des chunks tEXt) : converties."""
+    import ui
+
+    meta = {"prompt": "x", "seed_demandee": 1234, "seed_aleatoire": False,
+            "steps": "25", "cfg": "3.5", "largeur": "2048", "hauteur": "2048",
+            "nombre_images": 1, "seed": 999}
+    r = ui._reglages_depuis_meta(meta)
+
+    assert r["seed"] == 1234
+    assert r["steps"] == 25
+    assert r["cfg"] == 3.5
+    assert r["resolution"] == "1:1"
+
+
+def test_sauver_images_alimente_index_historique(tmp_path):
+    """Chaque PNG ecrit par _sauver_images est aussi note dans l'index
+    historique (index.jsonl cote a cote : seed reelle, duree, reglages)."""
+    import json
+    from types import SimpleNamespace
+
+    from PIL import Image
+    import ui
+
+    res = SimpleNamespace(images=[Image.new("RGBA", (8, 8), "red")],
+                          seeds=[42], duree_s=1.5, seed_demandee=-1)
+    reglages = {
+        "dossier_sortie": str(tmp_path), "prompt": "un chat",
+        "prompt_negatif": "", "steps": 10, "cfg": 1.0, "largeur": 8,
+        "hauteur": 8, "nombre_images": 1, "modele_id": "Qwen/Qwen-Image-2.1",
+    }
+    chemins = ui.Application._sauver_images(None, res, reglages)
+
+    index = tmp_path / "index.jsonl"
+    assert index.is_file()
+    entree = json.loads(index.read_text(encoding="utf-8")
+                        .splitlines()[0])
+    assert entree["chemin"] == chemins[0]
+    assert entree["seed"] == 42
+    assert entree["duree_s"] == 1.5
+    assert entree["reglages"]["prompt"] == "un chat"
+
+
+# ------------------------------------------------- T1.4 : nommage + sous-dossier
+
+def test_sauver_images_sous_dossier_par_jour_et_nom_modele(tmp_path):
+    """T1.4 : sous_dossier_par_jour=True -> PNG dans le sous-dossier date ;
+    nom issu du modele nom_modele ({seed} = seed reelle) ; l'index historique
+    reste a la racine du dossier de sortie (la galerie y est recursive)."""
+    import os
+    from types import SimpleNamespace
+
+    from PIL import Image
+    import ui
+
+    dossier = tmp_path / "sortie"
+    res = SimpleNamespace(images=[Image.new("RGBA", (8, 8), "red")],
+                          seeds=[42], duree_s=1.5, seed_demandee=-1)
+    reglages = {
+        "dossier_sortie": str(dossier), "prompt": "un chat",
+        "prompt_negatif": "", "steps": 10, "cfg": 1.0, "largeur": 8,
+        "hauteur": 8, "nombre_images": 1, "modele_id": "Qwen/Qwen-Image-2.1",
+        "nom_modele": "{date}_{seed}_{prompt10}",
+        "sous_dossier_par_jour": True,
+    }
+    chemins = ui.Application._sauver_images(None, res, reglages)
+
+    chemin = chemins[0]
+    assert os.path.isfile(chemin)
+    jour = os.path.basename(os.path.dirname(chemin))
+    assert len(jour) == 10 and jour[4] == "-" and jour[7] == "-"  # AAAA-MM-JJ
+    assert os.path.basename(chemin).startswith(f"{jour}_42_un chat")
+    assert (dossier / "index.jsonl").is_file()
+
+
+# ------------------------------------------------- T1.3 : galerie paresseuse
+
+def test_lot_suivant_decoupe_en_lots_paresseux():
+    """Chargement paresseux de la galerie (critere T1.3 : 1000 entrees,
+    < 1 s d'affichage initial) : _lot_suivant ne renvoie que le lot
+    courant et signale si la liste est epuisee."""
+    import ui
+
+    entrees = [{"chemin": str(i)} for i in range(1000)]
+    lot, deja, fini = ui._lot_suivant(entrees, 0)
+    assert len(lot) == ui._LOT_GALERIE == 60
+    assert fini is False
+    lot2, deja2, _ = ui._lot_suivant(entrees, deja)
+    assert lot2[0]["chemin"] == "60"  # le lot suivant, pas le meme
+    assert deja2 == 120
+    lot3, _, fini3 = ui._lot_suivant(entrees, 999)  # il reste 1 entree
+    assert len(lot3) == 1 and fini3 is True
+    assert ui._lot_suivant([], 0) == ([], 0, True)
+
+
+def test_ecrire_log_rotue_a_un_megao(monkeypatch, tmp_path):
+    """D9 : erreurs.log depassant ~1 Mo est rotate vers erreurs.log.1
+    (l'ancien contenu y est conserve, le nouveau fichier ne contient que
+    la nouvelle entree)."""
+    import ui
+
+    chemin = tmp_path / "erreurs.log"
+    chemin.write_bytes(b"x" * 1_100_000)
+    monkeypatch.setattr(ui, "_CHEMIN_LOG", str(chemin))
+
+    ui._ecrire_log("NOUVEAU\n")
+
+    assert (tmp_path / "erreurs.log.1").read_bytes() == b"x" * 1_100_000
+    assert chemin.read_text(encoding="utf-8") == "NOUVEAU\n"
+
+
+# --------------------------------------- revue finale : finally de _gerer_erreur
+
+
+def _faux_app_gerer_erreur():
+    """Faux self minimal pour tester _gerer_erreur sans fenetre : les appels
+    _fin_operation / _demarrer_telechargement sont enregistres, aucun widget
+    n'est touche (la fenetre traceback est neutralisee)."""
+    from types import SimpleNamespace
+
+    app = SimpleNamespace(_occupe=True)
+    events = []
+
+    def _fin_operation(msg):
+        events.append("fin")
+        app._occupe = False
+
+    def _demarrer_telechargement():
+        events.append("dl")
+        app._occupe = True
+
+    app._fin_operation = _fin_operation
+    app._demarrer_telechargement = _demarrer_telechargement
+    app.libelle_statut = SimpleNamespace(cget=lambda *_: "statut")
+    app._fenetre_traceback = lambda exc: None
+    return app, events
+
+
+def _faux_module_moteur():
+    """Classes d'erreur du moteur doublées pour isinstance()."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(**{
+        nom: type(nom, (Exception,), {})
+        for nom in ("GenerationAnnulee", "ModeleAbsentError",
+                    "MemoireSaturee", "ErreurCUDA")})
+
+
+def test_gerer_erreur_modele_absent_relance_le_telechargement_sans_repos(monkeypatch):
+    """Revue finale (Important 1) : ModeleAbsentError repondu « oui » relance
+    le telechargement : le finally ne doit PAS remettre l'UI au repos (le
+    thread de telechargement possede desormais _occupe ; « Annuler » doit
+    rester actif)."""
+    import ui
+
+    app, events = _faux_app_gerer_erreur()
+    module = _faux_module_moteur()
+    monkeypatch.setattr(ui.messagebox, "askyesno", lambda *a, **k: True)
+
+    ui.Application._gerer_erreur(app, module.ModeleAbsentError("absent"), module)
+
+    assert events == ["fin", "dl"]  # aucun "fin" ne suit la reprise
+    assert app._occupe is True
+
+
+def test_gerer_erreur_autre_remet_l_ui_au_repos():
+    """Garde complementaire : toute autre erreur ramene toujours l'UI au
+    repos (la branche finally continue de se declencher)."""
+    import ui
+
+    app, events = _faux_app_gerer_erreur()
+
+    ui.Application._gerer_erreur(app, RuntimeError("x"), _faux_module_moteur())
+
+    assert app._occupe is False
+    assert events[-1] == "fin"
+
+def test_attributs_widgets_ne_sont_pas_le_retour_de_pack():
+    """Regression : `self.x = ctk.CTkButton(...).pack(...)` enregistre None
+    (pack() renvoie None) ; le .configure() posterior plante alors avec
+    'NoneType' object has no attribute 'configure' (bug de la file
+    d'attente). Aucun attribut self ne doit recevoir le resultat d'un
+    .pack() / .grid()."""
+    import ast
+    import ui
+
+    arbre = ast.parse(open(ui.__file__, encoding="utf-8").read())
+    fautifs = [
+        n.lineno for n in ast.walk(arbre)
+        if isinstance(n, ast.Assign)
+        and isinstance(n.value, ast.Call)
+        and isinstance(n.value.func, ast.Attribute)
+        and n.value.func.attr in ("pack", "grid")
+        and any(isinstance(cible, ast.Attribute) for cible in n.targets)
+    ]
+    assert not fautifs, f"attributs self assignes depuis .pack()/.grid() aux lignes : {fautifs}"
+
+
+def test_galerie_reconstruite_seulement_a_la_fin_de_la_file():
+    """Regression (UI figee pendant un lot de prompts) : chaque travail fini
+    postait file_travail_fini -> _rafraichir_galerie, qui detruit puis recreer
+    toutes les vignettes (~0.5 s sur le thread Tk, x N travaux). La galerie
+    ne doit etre reconstruite QU'a file_termine (une seule passe par file)."""
+    from types import SimpleNamespace
+
+    import ui
+
+    appels = []
+    app = SimpleNamespace(
+        _rafraichir_file_travaux=lambda: appels.append("liste"),
+        _rafraichir_galerie=lambda: appels.append("galerie"),
+        _estimer_file=lambda: None,
+        _statut=lambda m: appels.append("statut"),
+        _fin_operation=lambda m: appels.append("fin"),
+    )
+    module = SimpleNamespace()
+
+    ui.Application._traiter_element(app, ("file_travail_fini", "x"), module)
+    assert "galerie" not in appels  # pas de galerie par travail
+    assert appels == ["liste", "statut"]
+
+    ui.Application._traiter_element(app, ("file_termine", "y"), module)
+    assert appels[-2:] == ["galerie", "fin"]  # une passe unique a la fin
+
+
+# ------------------------------------------------- T3.1 : prompteur IA (LLM local)
+
+def _faux_app_llm():
+    """Faux self minimal pour le prompteur LLM : file de messages + event
+    d'annulation ; aucun widget (le thread n'en touche jamais)."""
+    import queue
+    import threading
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        file=queue.Queue(),
+        _annulation_llm=threading.Event(),
+        _afficher_apercu_llm=lambda *a: None,
+    )
+
+
+def test_thread_llm_poste_resultat(monkeypatch):
+    """Le thread du prompteur poste d'abord la liste des modeles (rattrapage
+    d'une liste perimee), puis la proposition avant/apres."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "lister_modeles", lambda *a, **k: ["m1"])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda *a, **k: "prompt amelioré")
+
+    ui.Application._thread_llm(app, "un chat", "m1", "réaliste")
+
+    assert app.file.get_nowait() == ("llm_modeles", ["m1"], "")
+    assert app.file.get_nowait() == ("llm_resultat", "un chat",
+                                     "prompt amelioré")
+    assert app.file.empty()
+
+
+def test_thread_llm_serveur_absent_message_clair(monkeypatch):
+    """Critere T3.1 : serveur LLM absent -> message clair et actionnable en
+    file, aucune exception ne s'echappe du thread (le reste de l'app suit)."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+
+    def _absent(*a, **k):
+        raise llm_local.LlmError(llm_local._MESSAGE_AUCUN_SERVEUR)
+
+    monkeypatch.setattr(llm_local, "premier_serveur", _absent)
+    ui.Application._thread_llm(app, "un chat", "", "réaliste")
+
+    import unicodedata
+    genre, texte = app.file.get_nowait()
+    # Sans accents ni casse : le message doit nommer l'action attendue.
+    texte = unicodedata.normalize(
+        "NFD", texte).encode("ascii", "ignore").decode().lower()
+    assert genre == "llm_erreur" and "demarrez" in texte
+
+
+def test_thread_llm_modele_introvable(monkeypatch):
+    """Modele selectionne absent de la liste : erreur explicite le nommant,
+    liste republiee pour rattrapage, et le LLM n'est pas appele."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    appels = []
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "lister_modeles",
+                        lambda *a, **k: ["a", "b"])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda *a, **k: appels.append("chat"))
+
+    ui.Application._thread_llm(app, "un chat", "z", "réaliste")
+
+    assert app.file.get_nowait() == ("llm_modeles", ["a", "b"], "")
+    genre, texte = app.file.get_nowait()
+    assert genre == "llm_erreur" and "z" in texte
+    assert not appels  # discuter n'a pas ete atteint
+
+
+def test_thread_llm_avec_serveur_prefere(monkeypatch):
+    """Tache 8 : _thread_llm utilise le serveur prefere passe en argument
+    (resoudre_serveur) ; quand le serveur prefere repond, premier_serveur
+    n'est PAS appele et discuter recoit l'url du serveur prefere."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    urls = []
+
+    def _faux_premier(*a, **k):
+        raise AssertionError("premier_serveur ne doit pas etre appele")
+
+    def _faux_discuter(url, modele, systeme, utilisateur, **k):
+        urls.append(url)
+        return "prompt"
+
+    monkeypatch.setattr(llm_local, "SERVEURS", {"X": "http://x"})
+    monkeypatch.setattr(llm_local, "premier_serveur", _faux_premier)
+    monkeypatch.setattr(llm_local, "lister_modeles",
+                        lambda *a, **k: ["m1"])
+    monkeypatch.setattr(llm_local, "discuter", _faux_discuter)
+
+    ui.Application._thread_llm(app, "p", "m1", "réaliste", serveur="X")
+
+    assert urls == ["http://x"]  # discuter a recu l'url du serveur prefere
+
+
+def test_thread_llm_serveur_prefere_hs_replie(monkeypatch):
+    """Tache 8 : serveur prefere injoignable -> repli sur premier_serveur ;
+    la discussion utilise l'url de repli (pas celle du serveur hors service)."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    urls = []
+
+    def _faux_lister(url, *a, **k):
+        if url == "http://x":
+            raise llm_local.LlmError("hs")
+        return ["m1"]
+
+    def _faux_discuter(url, modele, systeme, utilisateur, **k):
+        urls.append(url)
+        return "prompt"
+
+    monkeypatch.setattr(llm_local, "SERVEURS", {"X": "http://x"})
+    monkeypatch.setattr(llm_local, "lister_modeles", _faux_lister)
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://y")
+    monkeypatch.setattr(llm_local, "discuter", _faux_discuter)
+
+    ui.Application._thread_llm(app, "p", "m1", "réaliste", serveur="X")
+
+    assert urls == ["http://y"]
+
+
+def test_traiter_element_messages_llm(monkeypatch):
+    """Cote thread Tk : llm_modeles alimente le menu deroulant ; llm_resultat
+    remet le bouton a l'etat normal et ouvre l'apercu avant/apres ;
+    llm_erreur affiche un message clair (messagebox) SANS fenetre traceback
+    (critere : le reste de l'application n'est pas affecte)."""
+    from types import SimpleNamespace
+
+    import ui
+
+    appels = []
+    app = SimpleNamespace(
+        option_modele_llm=SimpleNamespace(
+            configure=lambda **k: appels.append(("values", list(k["values"]))),
+            set=lambda v: appels.append(("set", v))),
+        _fin_llm=lambda: appels.append("fin"),
+        _afficher_apercu_llm=lambda a, b: appels.append(("apercu", a, b)),
+        _statut=lambda m: appels.append(("statut", m)),
+        _fenetre_traceback=lambda exc: appels.append("traceback"),
+    )
+    avertissements = []
+    monkeypatch.setattr(ui.messagebox, "showwarning",
+                        lambda t, m: avertissements.append((t, m)))
+
+    ui.Application._traiter_element(app, ("llm_modeles", ["m1"], ""), None)
+    assert ("values", ["m1"]) in appels and ("set", "m1") in appels
+
+    ui.Application._traiter_element(app, ("llm_resultat", "avant", "apres"),
+                                    None)
+    assert "fin" in appels and ("apercu", "avant", "apres") in appels
+
+    ui.Application._traiter_element(app, ("llm_erreur", "pb grave"), None)
+    assert avertissements and "pb grave" in avertissements[0][1]
+    assert "traceback" not in appels
+
+
+def test_traiter_element_llm_modeles_prefere(monkeypatch):
+    """Tache 8 : le gestionnaire « llm_modeles » (3-uplet) preremplit le menu
+    et preselectionne modele_prefere s'il est present ; sinon le seul modele
+    s'il y en a un (sinon rien)."""
+    from types import SimpleNamespace
+
+    import ui
+
+    appels = []
+    app = SimpleNamespace(
+        option_modele_llm=SimpleNamespace(
+            configure=lambda **k: appels.append(("values", list(k["values"]))),
+            set=lambda v: appels.append(("set", v))))
+
+    ui.Application._traiter_element(app, ("llm_modeles", ["a", "b"], "b"),
+                                    None)
+    assert ("values", ["a", "b"]) in appels
+    assert ("set", "b") in appels  # preselection du modele prefere
+
+    # Modele prefere absent de la liste -> seul modele (s'il y en a un).
+    appels.clear()
+    ui.Application._traiter_element(app, ("llm_modeles", ["c"], ""), None)
+    assert ("set", "c") in appels
+
+
+# ------------------------------------------------- T3.2 : traduction + negatif
+
+def test_thread_llm_traduit_avant_le_style(monkeypatch):
+    """T3.2 : case « traduire » cochee -> DEUX appels LLM ; le systeme du
+    premier est SYSTEME_TRADUCTION et sa sortie alimente le second ;
+    l'apercu garde le prompt original comme « avant »."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    appels = []
+
+    def _faux_discuter(url, modele, systeme, utilisateur, **k):
+        appels.append((systeme, utilisateur))
+        return ("traduction" if systeme == llm_local.SYSTEME_TRADUCTION
+                else "final")
+
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "lister_modeles", lambda *a, **k: ["m1"])
+    monkeypatch.setattr(llm_local, "discuter", _faux_discuter)
+
+    ui.Application._thread_llm(app, "un chat", "m1", "réaliste", True)
+
+    assert appels[0] == (llm_local.SYSTEME_TRADUCTION, "un chat")
+    assert appels[1][0] == llm_local.systeme_de_style("réaliste")
+    assert appels[1][1] == "traduction"
+    assert app.file.get_nowait() == ("llm_modeles", ["m1"], "")
+    assert app.file.get_nowait() == ("llm_resultat", "un chat", "final")
+
+
+def test_thread_negatif_poste_suggestion(monkeypatch):
+    """T3.2 : « suggérer un négatif » appelle le LLM avec SYSTEME_NEGATIF
+    (prompt en entree) et poste la suggestion dans la file."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    vus = []
+
+    def _faux_discuter(url, modele, systeme, utilisateur, **k):
+        vus.append((systeme, utilisateur))
+        return "flou, filigrane"
+
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "discuter", _faux_discuter)
+
+    ui.Application._thread_negatif(app, "un chat", "m1")
+
+    assert vus == [(llm_local.SYSTEME_NEGATIF, "un chat")]
+    assert app.file.get_nowait() == ("llm_negatif", "flou, filigrane")
+    assert app.file.empty()
+
+
+def test_traiter_element_llm_negatif_remplit_le_champ(monkeypatch):
+    """Cote thread Tk : llm_negatif remplit texte_negatif et remet les
+    boutons a l'etat normal (aucune fenetre traceback)."""
+    from types import SimpleNamespace
+
+    import ui
+
+    appels = []
+    app = SimpleNamespace(
+        texte_negatif=SimpleNamespace(
+            delete=lambda *a: appels.append("delete"),
+            insert=lambda a, b: appels.append(("insert", b))),
+        _fin_llm=lambda: appels.append("fin"),
+        _statut=lambda m: appels.append(("statut", m)),
+        _sauver_config=lambda: appels.append("sauve"),
+        _fenetre_traceback=lambda exc: appels.append("traceback"),
+    )
+    monkeypatch.setattr(ui.messagebox, "showwarning", lambda *a: None)
+
+    ui.Application._traiter_element(app, ("llm_negatif", "flou, x"), None)
+
+    assert ("insert", "flou, x") in appels and "fin" in appels
+    assert "traceback" not in appels
+
+
+# ----------------------------------- revue finale : état occupé du prompteur
+
+class _FauxThreadLLM:
+    """Remplace threading.Thread dans les tests de _demarrer_llm /
+    _demarrer_negatif : enregistre au lieu de démarrer un vrai thread."""
+    lances = []
+
+    def __init__(self, target=None, args=(), daemon=None):
+        _FauxThreadLLM.lances.append(args)
+
+    def start(self):
+        pass
+
+
+def _faux_app_llm_occupe(monkeypatch, occupe_llm):
+    """Faux self pour les gardes « prompteur déjà en cours » ; le Thread
+    est doublé, aucun appel réseau ni vrai thread n'est possible."""
+    import threading
+    from types import SimpleNamespace
+
+    import ui
+
+    _FauxThreadLLM.lances = []
+    monkeypatch.setattr(ui.threading, "Thread", _FauxThreadLLM)
+    boutons = SimpleNamespace(
+        configure=lambda **k: None)
+    return SimpleNamespace(
+        _occupe=False, _llm_occupe=occupe_llm,
+        _reglages={},
+        texte_prompt=SimpleNamespace(
+            get=lambda *a: "un chat", insert=lambda *a: None,
+            delete=lambda *a: None),
+        _statut=lambda m: None,
+        _annulation_llm=threading.Event(),
+        bouton_ameliorer=boutons, bouton_negatif=boutons,
+        bouton_modifier_llm=boutons,
+        option_modele_llm=SimpleNamespace(get=lambda: "m1"),
+        option_style_llm=SimpleNamespace(get=lambda: "réaliste"),
+        case_traduire=SimpleNamespace(get=lambda: False),
+        champ_instruction_llm=SimpleNamespace(get=lambda: "ciel plus rouge"),
+        _etat_boutons=lambda *a: None,
+        _thread_llm=lambda *a: None, _thread_negatif=lambda *a: None,
+        _thread_modification=lambda *a: None,
+    )
+
+
+def test_llm_deja_en_cours_refuse_un_deuxieme_operation(monkeypatch):
+    """Revue finale (Important 1) : « Améliorer le prompt » ET « Suggérer un
+    négatif » partagent UN état occupé ; un second clic pendant une opération
+    LLM en cours est refusé par statut, sans nouveau thread (sinon deux
+    propositions / écrasements du champ négatif pouvaient tomber de dos à dos
+    et le premier message terminal réactivait les DEUX boutons)."""
+    import ui
+
+    for methode in (ui.Application._demarrer_llm,
+                    ui.Application._demarrer_negatif,
+                    ui.Application._demarrer_modification):
+        app = _faux_app_llm_occupe(monkeypatch, True)
+        methode(app)
+        assert _FauxThreadLLM.lances == [], methode.__name__
+
+
+def test_demarrer_llm_marque_occupe_et_coupe_la_generation(monkeypatch):
+    """Un départ réussi pose l'état occupé, coupe bouton_generer et ACTIVE
+    bouton_annuler (_etat_boutons(True)) : l'annulation du prompteur LLM est
+    atteignable, et « Générer » ne peut plus partager la VRAM pendant le LLM."""
+    from types import SimpleNamespace
+
+    import ui
+
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    etats = []
+    app._etat_boutons = lambda occupe: etats.append(occupe)
+    app.bouton_ameliorer = SimpleNamespace(
+        configure=lambda **k: None)
+    app.bouton_negatif = SimpleNamespace(configure=lambda **k: None)
+
+    ui.Application._demarrer_llm(app)
+
+    assert len(_FauxThreadLLM.lances) == 1
+    assert app._llm_occupe is True
+    assert etats == [True]
+
+
+def test_fin_llm_remet_letat_occupe(monkeypatch):
+    """_fin_llm relâche l'état occupé partagé et remet bouton_generer /
+    bouton_annuler dans leur état normal."""
+    from types import SimpleNamespace
+
+    import ui
+
+    app = _faux_app_llm_occupe(monkeypatch, True)
+    etats = []
+    app._etat_boutons = lambda occupe: etats.append(occupe)
+    app._llm_occupe = True
+
+    ui.Application._fin_llm(app)
+
+    assert app._llm_occupe is False
+    assert etats == [False]
+
+
+# ------------------------- bug : messagebox.askstring n'existe pas en tkinter
+
+def test_demander_texte_passe_par_ctk_input_dialog(monkeypatch):
+    """Bug réel (l'utilisateur) : tkinter.messagebox n'a PAS d'askstring
+    (elle vit dans simpledialog) ; les dialogues texte passent par
+    ctk.CTkInputDialog(title=..., text=...).get_input(), qui rend None si
+    annulé et la saisie rognée sinon."""
+    from types import SimpleNamespace
+
+    import ui
+
+    captures = []
+    reponses = iter([" valeur ", None])
+
+    class _FauxDialogue:
+        def __init__(self, title=None, text=None):
+            captures.append((title, text))
+
+        def get_input(self):
+            return next(reponses)
+
+    monkeypatch.setattr(ui.ctk, "CTkInputDialog", _FauxDialogue)
+
+    assert ui._demander_texte("T", "i") == "valeur"
+    assert ui._demander_texte("T2", "i2") is None
+    assert captures == [("T", "i"), ("T2", "i2")]
+
+
+def test_nouveau_style_enregistre_via_un_dialogue_texte(monkeypatch):
+    """_nouveau_style (T3.3) doit utiliser le dialogue texte au lieu de
+    messagebox.askstring (AttributeError au clic réel) et enregistrer le
+    style saisi."""
+    from types import SimpleNamespace
+
+    import prompts_lib
+    import ui
+
+    reponses = iter(["photo", ", 50 mm"])
+    monkeypatch.setattr(ui, "_demander_texte",
+                        lambda *a: next(reponses))
+    # prompts.json du projet n'est plus vide (favoris de l'utilisateur) :
+    # le test doit rester hermétique a son contenu.
+    monkeypatch.setattr(prompts_lib, "charger",
+                        lambda chemin=None: {"favoris": [], "styles": []})
+    sauves = []
+    monkeypatch.setattr(prompts_lib, "sauver",
+                        lambda d, chemin=None: sauves.append(d))
+    appels = []
+    app = SimpleNamespace(
+        _rafraichir_bibliotheque=lambda: appels.append("refresh"),
+        _statut=lambda m: appels.append(("statut", m)))
+
+    ui.Application._nouveau_style(app)
+
+    assert sauves == [{"favoris": [], "styles": [
+        {"nom": "photo", "texte": ", 50 mm"}]}]
+    assert "refresh" in appels
+
+
+def test_enregistrer_presets_ui_utilise_un_dialogue_texte(monkeypatch):
+    """Même bug dans « Enregistrer un preset » (Phase 2, jamais cliqué) :
+    le nom et le suffixe passent par le dialogue texte ; None (annulation)
+    sur le nom n'enregistre rien."""
+    from types import SimpleNamespace
+
+    import configuration
+    import ui
+
+    reponses = iter(["mon preset", "suffixe x"])
+    monkeypatch.setattr(ui, "_demander_texte",
+                        lambda *a: next(reponses))
+    enregistres = []
+    monkeypatch.setattr(configuration, "sauver_preset",
+                        lambda nom, reglages, suffixe_prompt="":
+                        enregistres.append((nom, suffixe_prompt)))
+    appels = []
+    app = SimpleNamespace(
+        _reglages={"prompt": "x"},
+        _rafraichir_presets=lambda: appels.append("refresh"),
+        option_presets=SimpleNamespace(set=lambda v: appels.append(("set", v))),
+        _statut=lambda m: appels.append(("statut", m)))
+
+    ui.Application._enregistrer_presets_ui(app)
+    assert enregistres == [("mon preset", "suffixe x")]
+
+    # annulation sur le nom -> rien n'est enregistré
+    reponses2 = iter([None])
+    monkeypatch.setattr(ui, "_demander_texte", lambda *a: next(reponses2))
+    enregistres.clear()
+    ui.Application._enregistrer_presets_ui(app)
+    assert enregistres == []
+
+
+# ------------------------------------------------- BugFix : débordement favori
+
+def test_vue_favori_numerote_et_tronque():
+    """BugFix : une vue pleine élargit le CTkOptionMenu (dynamic_resizing
+    par défaut) et pousse les boutons de la ligne hors de la colonne.
+    La vue d'un favori doit être courte, préfixée de son numéro."""
+    import ui
+
+    vue = ui._vue_favori(2, "x" * 100)
+    assert vue.startswith("3. ")
+    assert len(vue) <= len("3. ") + 30 + 1
+    assert vue.endswith("…")
+    assert ui._vue_favori(0, "chat") == "1. chat"
+
+
+def test_favori_choisi_retrouve_le_texte_complet():
+    """La sélection « N. tronqué… » se re-mappe sur le texte COMPLET du
+    favori ; « (aucun) » et un numéro hors plage donnent None."""
+    import ui
+
+    favoris = ["a", "b" * 100]
+    assert ui._favori_choisi(ui._vue_favori(1, "b" * 100), favoris) == "b" * 100
+    assert ui._favori_choisi("(aucun)", favoris) is None
+    assert ui._favori_choisi("99. x", favoris) is None
+
+
+def test_rafraichir_bibliotheque_affiche_des_vues_courtes(monkeypatch):
+    """Le menu des favoris ne reçoit que des vues tronquées numérotées,
+    jamais le texte complet."""
+    from types import SimpleNamespace
+
+    import prompts_lib
+    import ui
+
+    long = "z" * 200
+    monkeypatch.setattr(prompts_lib, "charger",
+                        lambda chemin=None: {"favoris": [long], "styles": [
+                            {"nom": "n", "texte": "t"}]})
+    memo = {}
+
+    class _FauxMenu:
+        def __init__(self, cle):
+            self._cle = cle
+
+        def configure(self, **kwargs):
+            memo[self._cle] = kwargs["values"]
+
+        def set(self, v):
+            memo[self._cle + "_set"] = v
+
+    app = SimpleNamespace(option_favoris=_FauxMenu("fav"),
+                          option_styles=_FauxMenu("sty"))
+    ui.Application._rafraichir_bibliotheque(app)
+
+    assert memo["fav"] == ["1. " + "z" * 30 + "…"]
+    assert memo["fav_set"] == "1. " + "z" * 30 + "…"
+
+
+def test_inserer_favori_insere_le_texte_complet(monkeypatch):
+    """« Insérer » depuis une vue tronquée insère le texte COMPLET du
+    favori (retrouvé par numéro via prompts_lib)."""
+    from types import SimpleNamespace
+
+    import prompts_lib
+    import ui
+
+    complet = "y" * 200
+    monkeypatch.setattr(prompts_lib, "charger",
+                        lambda chemin=None: {"favoris": [complet], "styles": []})
+    operations = []
+    app = SimpleNamespace(
+        option_favoris=SimpleNamespace(get=lambda: ui._vue_favori(0, complet)),
+        texte_prompt=SimpleNamespace(
+            delete=lambda a, b: operations.append(("del", a, b)),
+            insert=lambda a, t: operations.append(("ins", a, t))),
+        _statut=lambda m: operations.append(("statut", m)))
+
+    ui.Application._inserer_favori(app)
+
+    assert ("ins", "1.0", complet) in operations
+    assert ("statut", "Favori inséré dans le prompt.") in operations
+
+
+# ------------------------- Menu déroulant défilant (remplace le filtre)
+
+def _menu_sans_tk():
+    """_MenuDeroulant sans Tk : ni bouton ni fenêtre construits, seule la
+    logique (valeurs, sélection, commande) est exercée."""
+    from types import SimpleNamespace
+
+    import ui
+
+    m = ui._MenuDeroulant.__new__(ui._MenuDeroulant)
+    m._commande = None
+    m._fenetre = None
+    m._choix = None
+    m.bouton = SimpleNamespace(configure=lambda **kw: None)
+    return m
+
+
+def test_menu_deroulant_configure_selectionne_la_premiere_valeur():
+    """L'API configure/set/get du menu défilant tient la sélection :
+    première valeur par défaut, « (aucun) » si liste vidée."""
+    from types import SimpleNamespace
+
+    m = _menu_sans_tk()
+    memo = {}
+    m.bouton = SimpleNamespace(configure=lambda **kw: memo.update(kw))
+
+    m.configure(values=["a", "b"])
+    assert m.get() == "a"
+    assert memo["text"] == "a"
+    m.set("b")
+    assert m.get() == "b"
+    m.configure(values=[])
+    assert m.get() == "(aucun)"
+
+
+def test_menu_deroulant_choisir_met_a_jour_et_declenche_la_commande():
+    """Le clic sur une entrée met à jour la sélection et déclenche la
+    commande du menu ; fermer sans fenêtre ouverte est sans effet."""
+    m = _menu_sans_tk()
+    recu = []
+    m._commande = recu.append
+
+    m.configure(values=["a", "b"])
+    m._choisir("b")
+    assert m.get() == "b"
+    assert recu == ["b"]
+    m._fermer()  # pas de fenêtre : aucun effet, aucune exception
+
+
+def test_ajouter_prefixe_insere_en_debut_du_prompt(monkeypatch):
+    """« Préfixe » : le texte du style sélectionné est inséré au DÉBUT du
+    prompt (l'insertion en « 1.0 » laisse le contenu existant en place),
+    suivi d'un espace de séparation s'il y déjà du contenu."""
+    from types import SimpleNamespace
+
+    import prompts_lib
+    import ui
+
+    styles = [{"nom": "Neon Sign", "texte": "neon glow"}]
+    monkeypatch.setattr(prompts_lib, "charger",
+                        lambda chemin=None: {"favoris": [], "styles": styles})
+    operations = []
+    app = SimpleNamespace(
+        option_styles=SimpleNamespace(get=lambda: "Neon Sign"),
+        texte_prompt=SimpleNamespace(
+            get=lambda a, b: "chat endormi",
+            insert=lambda a, t: operations.append(("ins", a, t))),
+        _statut=lambda m: operations.append(("statut", m)))
+    app._texte_du_style = lambda: ui.Application._texte_du_style(app)
+
+    ui.Application._ajouter_prefixe(app)
+
+    assert ("ins", "1.0", "neon glow ") in operations
+    assert ("statut", "Préfixe « Neon Sign » ajouté au prompt.") in operations
+
+
+# --------------------- Modification du prompt par instructions (LLM local)
+
+def test_thread_modification_poste_le_resultat_comme_proposition(monkeypatch):
+    """« Modifier » : le LLM reçoit SYSTEME_MODIFICATION avec le prompt et
+    l'instruction ; le résultat part comme proposition avant/après
+    (llm_resultat), jamais en écrasement direct du champ."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    vus = []
+
+    def _faux_discuter(url, modele, systeme, utilisateur, **k):
+        vus.append((systeme, utilisateur))
+        return "un chat noir"
+
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "discuter", _faux_discuter)
+
+    ui.Application._thread_modification(app, "un chat", "chat noir", "m1")
+
+    assert vus == [(llm_local.SYSTEME_MODIFICATION,
+                    "un chat\n\nREQUESTED CHANGES: chat noir")]
+    assert app.file.get_nowait() == ("llm_resultat", "un chat", "un chat noir")
+    assert app.file.empty()
+
+
+def test_demarrer_modification_exige_des_instructions(monkeypatch):
+    """« Modifier » sans instruction : simple statut, aucun thread ; avec
+    instruction : thread lancé (prompt + instruction + modèle)."""
+    from types import SimpleNamespace
+
+    import ui
+
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    statuts = []
+    app._statut = statuts.append
+
+    # Faux app : l'instruction est vide au départ, saisie après le refus.
+    instruction = {"valeur": ""}
+    app.champ_instruction_llm = SimpleNamespace(
+        get=lambda: instruction["valeur"])
+    ui.Application._demarrer_modification(app)
+    assert _FauxThreadLLM.lances == []
+    assert statuts and "instruction" in statuts[-1].lower()
+
+    instruction["valeur"] = "ciel plus rouge"
+    ui.Application._demarrer_modification(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert app._llm_occupe is True
+
+
+# --------------------------------- boutons « … » des modeles personnalises
+
+def test_parcourir_fichier_inscrit_le_fichier_choisi(monkeypatch, tmp_path):
+    """Le bouton « … » des champs modèle/encodeur ouvre la boîte native de
+    choix de fichier (askopenfilename doublé ici) : le fichier choisi est
+    inscrit dans le champ et la config est sauvée ; annuler (retour vide) ne
+    change rien ; initialdir = dossier du chemin déjà saisi s'il existe."""
+    from types import SimpleNamespace
+
+    import ui
+
+    choix = {"fichier": ""}
+    vus = {}
+
+    def _faux_askopenfilename(**kw):
+        vus.update(kw)
+        return choix["fichier"]
+
+    monkeypatch.setattr(ui.filedialog, "askopenfilename",
+                        _faux_askopenfilename)
+    saves = []
+    app = SimpleNamespace(_sauver_config=lambda: saves.append(1))
+
+    class FauxChamp:
+        def __init__(self, texte=""):
+            self._t = texte
+        def get(self):
+            return self._t
+        def delete(self, a, b):
+            self._t = ""
+        def insert(self, i, t):
+            self._t += t
+
+    champ = FauxChamp()
+    ui.Application._parcourir_fichier(app, champ)  # annulation
+    assert champ.get() == "" and saves == []
+    assert vus.get("initialdir") is None  # champ vide -> pas d'initialdir
+
+    # Champ déjà rempli avec un chemin existant -> initialdir = son dossier,
+    # et le fichier choisi remplace l'ancienne valeur.
+    fichier = tmp_path / "modele.safetensors"
+    fichier.write_bytes(b"")
+    choix["fichier"] = str(fichier)
+    vus.clear()
+    champ2 = FauxChamp(str(tmp_path / "ancien.safetensors"))
+    ui.Application._parcourir_fichier(app, champ2)
+    assert champ2.get() == str(fichier)
+    assert saves == [1]
+    assert vus.get("initialdir") == str(tmp_path)
+
+
+# --------------------- revue finale : raison du repli visible (finding I-1)
+
+def test_traiter_element_chargement_affiche_le_message_du_moteur():
+    """I-1 : le tuple (« chargement », f, m) porte le message du moteur
+    (ex. raison du repli bf16) ; le gestionnaire doit l'afficher au lieu du
+    libelle fige. Un eventuel 2-uplet sans message garde le libelle fige."""
+    from types import SimpleNamespace
+
+    import ui
+
+    libelles = []
+    app = SimpleNamespace(
+        barre_telechargement=SimpleNamespace(set=lambda v: None),
+        libelle_telechargement=SimpleNamespace(
+            configure=lambda **k: libelles.append(k["text"])))
+
+    ui.Application._traiter_element(
+        app, ("chargement", 0.4,
+              "Quantisation native indisponible (GPU sans support natif fp8) : "
+              "déquantification bf16"), None)
+    assert libelles == ["Quantisation native indisponible (GPU sans support "
+                        "natif fp8) : déquantification bf16"]
+
+    ui.Application._traiter_element(app, ("chargement", 0.5), None)
+    assert libelles[-1] == "Chargement du modèle"
+
+
+# --------------------- regression : pages d'onglets vides (post-plan)
+
+# --------------------- Boutons sur image (PNG sans texte, libellé peint)
+
+def test_images_bouton_trois_etats_libelle_peint():
+    """Le PNG n'a AUCUN texte : le libellé est peint dans l'image. Les
+    trois états existent à la bonne taille et le libellé blanc est présent
+    (donc visible) dans les états normal et survol."""
+    import ui
+
+    images = ui._images_bouton("Générer", 360, 38)
+    assert set(images) == {"normal", "hover", "disabled"}
+    for im in images.values():
+        assert im.size == (360, 38)
+
+    for etat in ("normal", "hover"):
+        im = images[etat].convert("RGBA")
+        zone = im.crop((100, 6, 260, 32))  # zone centrale du libellé
+        blancs = sum(1 for p in zone.get_flattened_data()
+                     if p[0] > 240 and p[1] > 240 and p[2] > 240)
+        assert blancs > 50, f"libellé blanc absent de l'état « {etat} »"
+
+
+def test_images_bouton_desactive_desature_la_base():
+    """L'état désactivé désature la forme : une zone de couleur franche
+    (loin du libellé) n'est plus dominée par le bleu comme en normal."""
+    import ui
+
+    def _zone(im):
+        pixels = list(im.convert("RGBA").crop((20, 10, 60, 30))
+                      .get_flattened_data())
+        return (sum(p[0] for p in pixels), sum(p[2] for p in pixels))
+
+    images = ui._images_bouton("Générer", 360, 38)
+    r, b = _zone(images["normal"])
+    assert b > r + 100  # normal : bleu franc
+    r2, b2 = _zone(images["disabled"])
+    assert b2 - r2 < (b - r) / 2  # désactivé : désaturé
+
+
+def test_images_bouton_teinte_rouge_pour_annuler():
+    """Le même PNG sert à « Annuler » en teinte rouge : la zone franche
+    est dominée par le rouge (l'ancien fg_color #8a4b4b)."""
+    import ui
+
+    images = ui._images_bouton("Annuler", 360, 38, cible=(138, 75, 75))
+    im = images["normal"].convert("RGBA")
+    pixels = list(im.crop((20, 10, 60, 30)).get_flattened_data())
+    r = sum(p[0] for p in pixels)
+    b = sum(p[2] for p in pixels)
+    assert r > b
+
+
+def test_bouton_image_desactive_ne_clicque_plus():
+    """configure(state=...) comme CTkButton (utilisé par _etat_boutons) :
+    le bouton désactivé avale le clic, le bouton normal le déclenche."""
+    import ui
+
+    racine = ui.ctk.CTk()
+    try:
+        clics = []
+        bouton = ui.BoutonImage(racine, "Générer", 360, 38,
+                                lambda: clics.append(1))
+        bouton.grid()
+        racine.update_idletasks()
+
+        # Régression « boutons trop petits » : la CTkImage sans size explicite
+        # affiche la pastille en 20x20 (défaut de CTkImage) ; elle doit
+        # remplir le widget, et le texte par défaut « CTkLabel » être absent.
+        image = bouton._label.cget("image")
+        assert (int(bouton.tk.call(image, "cget", "-width")),
+                int(bouton.tk.call(image, "cget", "-height"))) == (
+                    bouton.winfo_width(), bouton.winfo_height())
+        assert bouton._label.cget("text") == ""
+
+        bouton.configure(state="disabled")
+        bouton._clic(None)
+        assert clics == []
+
+        bouton.configure(state="normal")
+        bouton._clic(None)
+        assert clics == [1]
+    finally:
+        racine.destroy()
+
+
+def test_pages_onglets_emboitees_dans_leur_onglet():
+    """Regression visuelle : les CTkScrollableFrame des pages « Génération »
+    et « Paramètres » ne s'affichent que si leur frame enveloppante interne
+    (_parent_frame, geree par les pack()/grid() surcharges) est geree dans
+    l'onglet. Sans cela le contenu des deux pages reste invisible (conteneur
+    sans gestionnaire de geometrie, reduit a 1x1 px)."""
+    import ui
+
+    app = ui.Application()
+    try:
+        for nom in ("schede", "schede_param"):
+            page = getattr(app, nom)
+            assert page._parent_frame.winfo_manager() != "", (
+                "page « %s » non emboitee : contenu de l'onglet invisible" % nom)
+    finally:
+        app.destroy()
+
+
+def test_fond_apercu_damier_sombre_clair():
+    """T4.1 : « damier » produit deux teintes alternees (la transparence
+    devient lisible), « sombre » et « clair » un aplat uniforme a la taille
+    demandee."""
+    import ui
+
+    damier = ui._fond_apercu((64, 32), "damier", case=16)
+    assert damier.mode == "RGB" and damier.size == (64, 32)
+    teintes = {damier.getpixel((x, y)) for x in range(64) for y in range(32)}
+    assert len(teintes) == 2
+
+    sombre = ui._fond_apercu((64, 32), "sombre")
+    clair = ui._fond_apercu((64, 32), "clair")
+    assert {sombre.getpixel((0, 0)), clair.getpixel((63, 31))} == {
+        (33, 33, 38), (245, 245, 245)}
+    # Un choix inconnu retombe sur le fond sombre (comportement d'origine).
+    assert ui._fond_apercu((8, 8), "inconnu").getpixel((0, 0)) == (33, 33, 38)

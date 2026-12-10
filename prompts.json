@@ -1,0 +1,619 @@
+{
+  "favoris": [
+    "Ultra-realistic cinematic photograph, vertical 4:5 composition, of a heroic tableau staged on a rocky alien outcrop under an open sky of deep space: a massive angular starship hovers in the upper left, its hull a warm burnt-orange alloy polished to a mirror sheen, veined with hairline circuit-like panel seams and riveted plating that catch a raking light, a bold red triangular insignia with a black circular core set into its flank, a yellow wing section extending rightward, and a long blueish-white ion streak trailing behind it as a genuine long-exposure motion smear — light frozen still against a frozen ship. Below, at left, two costumed operatives stand motionless with arms crossed: one with short red hair, the other with a blonde ponytail, both in eye-hugging blue masks and glossy blue-and-yellow bodysuits with red gloves, red utility belts with brushed-gold buckles, and blue boots, their fabric showing fine weave, seam stitching and micro-scratches from impact. To the right, a taller pale figure in a matte white bodysuit with black and red detailing, black mask, red gloves bearing yellow square panels, and a heavy yellow cape hanging in real fabric folds, stands hands at his sides; at his feet, small brown-furred monkey in a matching blue-and-yellow suit, red gloves and red boots, long tail curling over the gravel, crouches alert. The ground is coarse brownish-grey regolith, sharp pebbles, wind-scattered debris. Background: pinpoint white stars, a magenta nebula blooming upper centre, an emerald nebula upper right, a blue spiral galaxy at far right, a crescent moon ringed in cold blue halo. Lighting from a searing yellow-white starburst at top right — hard key, deep falloff, razor-sharp shadows thrown leftward, blistering specular rims on the right edges of hull, masks and capes — balanced by cool blue ambient bounce from nebular gas; volumetric glow, faint dust motes, subtle anamorphic streak flare.  Detailed watercolor and gouache illustration with a retro-futuristic, surrealist composition. The style is a blend of detailed realism and vintage sci-fi fantasy book cover art. Textures are rich, showing the grain of paper and visible brushstrokes. The color palette is a clash of psychedelic primaries and deeply saturated, jewel-toned hues: cerulean, turquoise, golden yellow, burnt orange, deep reds, and forest greens, all contrasted against a rich, dark celestial blue and purple. Composition features a complex layering of perspectives and subjects, with a prominent surreal element: large, undulating, fluid bands of color and smoke that create a sense of movement and unreality. The lighting is strong, clear, and vibrant, giving form to detailed textures like fabrics, metallic embroidery, stone, and plant life. A unique feature is the inclusion of whimsical, impossible objects and landscapes (a rainbow over a starfield, a castle over a body of water, large fruits and flowers as furniture) rendered with the same level of precise detail as the human subjects. The overall feel is one of lush, fantastical daydreaming and high-concept retro-sci-fi illustration, like a vintage magazine cover or a rare, illustrated edition."
+  ],
+  "styles": [
+    {
+      "nom": "disturbing",
+      "texte": "A disturbing and unsettling psychological horror portrait of a person, image-to-image modification, uncanny valley effect. The person's expression is subtly wrong: an empty, unblinking, hyper-focused stare directed at the camera, with a faint, unnatural, slightly too-wide smile.All the facial expressions are extreme. Subtle, eerie anatomical distortions. Set in a liminal, sterile environment. Muted and decayed color palette, high-contrast harsh chiaroscuro lighting casting long, deceptive shadows. A palpable sense of quiet dread and psychological terror, surreal atmosphere, David Lynch style, photorealistic, grainy 35mm film texture, unsettling stillness."
+    },
+    {
+      "nom": "photo",
+      "texte": "Hyper-realistic photograph, cinematic lighting with natural side lighting. 8K rendering, extreme detail in skin pores and textures, shallow depth of field with a silky background blur (bokeh). Shot with a Sony A7R IV, 85mm f/1.8 lens. No artificial reflections, maximum sharpness, very fine film grain, natural and high-contrast colors."
+    },
+    {
+      "nom": "70's british psychedelic",
+      "texte": "Detailed watercolor and gouache illustration with a retro-futuristic, surrealist composition. The style is a blend of detailed realism and vintage sci-fi fantasy book cover art. Textures are rich, showing the grain of paper and visible brushstrokes. The color palette is a clash of psychedelic primaries and deeply saturated, jewel-toned hues: cerulean, turquoise, golden yellow, burnt orange, deep reds, and forest greens, all contrasted against a rich, dark celestial blue and purple. Composition features a complex layering of perspectives and subjects, with a prominent surreal element: large, undulating, fluid bands of color and smoke that create a sense of movement and unreality. The lighting is strong, clear, and vibrant, giving form to detailed textures like fabrics, metallic embroidery, stone, and plant life. A unique feature is the inclusion of whimsical, impossible objects and landscapes (a rainbow over a starfield, a castle over a body of water, large fruits and flowers as furniture) rendered with the same level of precise detail as the human subjects. The overall feel is one of lush, fantastical daydreaming and high-concept retro-sci-fi illustration, like a vintage magazine cover or a rare, illustrated edition."
+    },
+    {
+      "nom": "Impressionist Plein Air Painting",
+      "texte": "impressionist open-air painting, fragmented visible brushstrokes, vibrant natural late-morning light, colorful reflections on water, shadows tinted with violet and blue, palette of pure juxtaposed pigments, airy and shifting atmosphere, visible canvas grain, delicate impasto, fleeting impression of a moment, wide luminous framing, landscape format 4:3"
+    },
+    {
+      "nom": "Art Nouveau Poster",
+      "texte": "Art Nouveau poster in the style of Mucha, sinuous whiplash lines, ornamental floral arched frame, flat golden pastel color fields, fine elegant black outlines, stylized flower and vine motifs, integrated decorative lettering, circular decorative halo in the background, slightly yellowed lithographed paper, symmetrical vertical composition, portrait format 2:3"
+    },
+    {
+      "nom": "Neon Cyberpunk Night",
+      "texte": "nocturnal cyberpunk aesthetic, megalopolis under relentless rain, pink and cyan neon signs reflected on wet asphalt, dense volumetric fog, floating holographic screens, electric backlighting, high saturation, deep midnight-blue shadows, technical details of cables and worn metal, dystopian cinematic mood, anamorphic lens with horizontal flares, panoramic format 21:9"
+    },
+    {
+      "nom": "Japanese Sumi-e Ink Painting",
+      "texte": "Japanese sumi-e ink painting, spontaneous calligraphic brushstrokes, gradients of gray on rice paper, large deliberately empty spaces, contrast between deep blacks and transparent washes, fluidity of a single gesture, Zen sobriety, discreet red seal in the corner, visible fibrous paper texture, asymmetrical minimalist composition, vertical hanging scroll format 1:3"
+    },
+    {
+      "nom": "1940s Film Noir",
+      "texte": "1940s film noir cinema, high-contrast black and white, harsh light through venetian blinds casting bands of shadow, cigarette smoke in the beam, tilted camera angles, pronounced film grain, wet alley under a streetlamp, atmosphere of mystery and fatality, deep depth of field, dramatic low-angle framing, period 4:3 format"
+    },
+    {
+      "nom": "Baroque Chiaroscuro Painting",
+      "texte": "Baroque painting in the chiaroscuro tradition, dark enveloping background, single theatrical light source, heavy crimson velvet drapery, flesh modeled with subtle transitions, dramatic intensity of gesture, deep oil glazes, old craquelure in the varnish, dynamic diagonal composition, solemn museum atmosphere, portrait format 3:4"
+    },
+    {
+      "nom": "Bauhaus Geometric Design",
+      "texte": "geometric Bauhaus design, primary shapes of circle, square and triangle, primary colors red, yellow and blue with black and off-white, constructive sans-serif typography, rigorous orthogonal grid, bold flat color fields without gradients, functional asymmetrical balance, printed offset paper texture, 1920s modernist workshop spirit, square format 1:1"
+    },
+    {
+      "nom": "16-Bit Pixel Art",
+      "texte": "16-bit retro video game pixel art, limited palette of 32 colors, sharp edges without anti-aliasing, pixel dithering for gradients, expressive sprites with readable silhouettes, multi-layer parallax backgrounds, flat lighting with highlight touches, nostalgia for 1990s consoles, visible pixel grid, landscape format 16:9"
+    },
+    {
+      "nom": "Ukiyo-e Woodblock Print",
+      "texte": "Japanese ukiyo-e woodblock print, firm black ink outlines, flat layered color fields, bokashi gradient in the sky, waves and clouds stylized as swirls, calligraphy cartouche in one corner, washi paper with visible fibers, palette of indigo, Prussian blue, ochre and vermilion, flattened perspective composition, slight wear from traditional printing, vertical format 2:3"
+    },
+    {
+      "nom": "Gothic Cathedral Stained Glass",
+      "texte": "Gothic cathedral stained glass, shards of colored glass set in thick black lead, light passing through and casting colored patches on the stone, intense ruby reds and cobalt blues, scenes divided into medallions, radiating rose window, medieval stylization of figures, irregular texture of blown glass, luminous late-afternoon halo, vertical lancet format 1:2"
+    },
+    {
+      "nom": "1960s Pop Art",
+      "texte": "1960s pop art, bright saturated flat colors, enlarged Ben-Day dot screen, thick black outlines, grid repetition of silkscreened motifs, deliberate misregistration of prints, industrial comic-book aesthetic, theme of mass consumption, lemon-yellow or neon-pink background, glossy finish like an advertising poster, square format 1:1"
+    },
+    {
+      "nom": "Botanical Macro Photography",
+      "texte": "botanical macro photography, petal and dew drops at 5:1 magnification, detail of translucent veins, soft backlit early-morning light, round and velvety background bokeh, millimeter-thin depth of field with focus stacking, saturated natural colors, visible cellular texture, plain dark green background, surgical sharpness, 100 mm macro lens f/4, 3:2 format"
+    },
+    {
+      "nom": "Victorian Steampunk",
+      "texte": "Victorian steampunk universe, polished brass, patinated copper, exposed gears and steam pipes, aged leather and rivets, warm gaslight glow, workshop haze, distant airships in a coppery sky, ultra-precise mechanical details, palette of amber, brown and verdigris, atmosphere of fantasized invention, soft cinematic lighting, landscape format 3:2"
+    },
+    {
+      "nom": "1920s Art Deco",
+      "texte": "1920s Art Deco style, monumental symmetry, geometric fan and zigzag motifs, metallic gold and lacquered black, deep emerald green, soaring vertical lines, chrome ornaments, luxurious Gatsby-era sparkle, stylized bas-reliefs, dramatic low-angle lighting, glamorous elegance of the jazz age, portrait format 4:5"
+    },
+    {
+      "nom": "Dreamlike Surrealist Painting",
+      "texte": "dreamlike surrealist painting, juxtaposition of incongruous objects in a desert landscape, infinite horizon under a twilight sky, long stretched shadows, melting or floating objects, photographic precision of a waking dream, soft light transitions, palette of ochre, pale blue and pearl gray, silent and unsettling atmosphere, smooth oil without brush marks, landscape format 4:3"
+    },
+    {
+      "nom": "Russian Constructivist Poster",
+      "texte": "Russian constructivist poster, aggressive diagonals, flat fields of red, black and cream, cut-out black and white photomontage, massive block typography, megaphones and geometric shapes in tension, revolutionary energy, coarse printed paper texture, dynamic triangular composition, utopian industrial aesthetic of the 1920s, portrait format 3:4"
+    },
+    {
+      "nom": "Analytic Cubist Painting",
+      "texte": "analytic cubist painting, objects broken down into facets and interlocking planes, multiple simultaneous viewpoints, monochrome palette of ocher browns and grays, fragments of letters and sheet music, shattered flat planes with sharp edges, fragmented geometric rhythm, grainy canvas texture, early twentieth-century Parisian studio atmosphere, square format 1:1"
+    },
+    {
+      "nom": "German Expressionism",
+      "texte": "German Expressionism, twisted and distorted perspectives, violent nervous brushstrokes, unnatural colors of acid greens and blood reds, urban anxiety and warped landscapes, thick angular outlines, intense psychological tension, rough impasto, agitated sky, contrasted dramatic lighting, vertical format 3:4"
+    },
+    {
+      "nom": "Byzantine Icon on Wood Panel",
+      "texte": "Byzantine icon on a wooden panel, background of shimmering gold leaf, frontal hieratic figures, ornate halos, stylized drapery with geometric folds, tempera palette of deep red, lapis blue and earth green, solemn gazes, fine craquelure of ancient paint, recessed bordered frame, flickering candlelight on the gold, portrait format 3:4"
+    },
+    {
+      "nom": "Minimalist Low Poly 3D",
+      "texte": "minimalist low poly 3D render, faceted triangulated surfaces, flat shading without texture, soft pastel color gradients, single directional light, sharp cast shadows, isometric composition as a floating diorama, smooth gradient background, indie game aesthetic, clean noise-free render, square format 1:1"
+    },
+    {
+      "nom": "1980s Synthwave",
+      "texte": "1980s synthwave aesthetic, striped pink and orange sun on the horizon, violet neon grid in perspective, palm tree silhouettes, liquid chrome and glossy lettering, sky gradient from magenta to midnight blue, stars and bloom glows, light VHS grain, nostalgia for a night highway, strong diffuse glows, panoramic format 16:9"
+    },
+    {
+      "nom": "Hand-Painted Pastoral Japanese Animation",
+      "texte": "hand-painted pastoral Japanese animation, lush watercolor backgrounds, voluminous cumulus clouds in a deep blue sky, tall grass swaying in the wind, warm summer light, soft outlines without black, gentle natural colors, atmosphere of nostalgia and quiet wonder, richly detailed backgrounds, freshness of the countryside, cinema format 16:9"
+    },
+    {
+      "nom": "Franco-Belgian Clear Line Comic",
+      "texte": "Franco-Belgian clear line comic, uniform clean black outline, flat bright colors without cast shadows, detailed legible backgrounds, precise perspectives, simple clear expressions, classic adventure spirit, printed page with slightly matte colors, dynamic panel framing, readable composition, page format 3:4"
+    },
+    {
+      "nom": "Black and White Woodcut",
+      "texte": "black and white woodcut, deep rhythmic cuts, expressive hatching, harsh contrasts between dense black and paper white, visible wood-grain texture, slightly uneven inking, handcrafted press printing, subject rendered in large carved flat areas, rustic medieval atmosphere, visible plate edge, portrait format 3:4"
+    },
+    {
+      "nom": "19th-Century Daguerreotype",
+      "texte": "nineteenth-century daguerreotype, unique image on a mirrored silver plate, delicate silver and sepia tones, pronounced vignetting, frozen solemn long exposure, astonishingly fine detail, slight tarnish veil on the edges, metallic reflections depending on angle, oval brass frame, atmosphere of a ghost from the past, 4:5 format"
+    },
+    {
+      "nom": "Humanist Black and White Street Photography",
+      "texte": "humanist black and white street photography, decisive moment caught on the fly, harsh midday light creating long shadows, backlit silhouettes, pronounced grain of pushed film, spontaneous slightly tilted framing, high contrast, wide depth of field, passersby in motion, atmosphere of urban life, 35 mm lens f/8, 3:2 format"
+    },
+    {
+      "nom": "Monumental Brutalist Architecture",
+      "texte": "monumental brutalist architecture, raw exposed concrete with visible formwork marks, massive repetitive volumes, uniform gray sky, diffuse light without harsh shadows, powerful geometric lines, crushing scale against a tiny human, low-angle view, austere sculptural atmosphere, subtle desaturation, wide-angle architectural photography, 4:5 format"
+    },
+    {
+      "nom": "Lowbrow Pop Surrealism",
+      "texte": "lowbrow pop surrealist painting, big-eyed characters in a sugary and unsettling world, candy-acid palette, very glossy varnish, symmetrical centered composition, hidden dark details, smooth plastic-like acrylic, bittersweet irony, atmosphere of an abandoned funfair, square format 1:1"
+    },
+    {
+      "nom": "Dutch Golden Age Still Life",
+      "texte": "Dutch Golden Age still life, vanitas with skull, ripe fruit, cut glass and seashell, dark velvet tablecloth, soft light from the left, minute realism of textures, precise reflections on metal, deep brown background, patina of old varnish, symbolism of passing time, oil on panel, landscape format 4:3"
+    },
+    {
+      "nom": "Aboriginal Dot Painting",
+      "texte": "Aboriginal dot painting, concentric motifs of tightly packed dots, palette of red and yellow earth ochres and white, sinuous lines evoking paths and waterholes, symbolic aerial view of a territory, hypnotic rhythm of dots, acrylic on unprimed canvas, composition without perspective, spirituality of the landscape, square format 1:1"
+    },
+    {
+      "nom": "Folded Paper Origami Sculpture",
+      "texte": "folded paper origami sculpture, crisp geometric folds, soft shadows in the creases, slightly textured off-white paper, side lighting highlighting each facet, neutral light background, mathematical precision of the folds, shallow depth of field, clean elegance, close-up studio photography, 4:3 format"
+    },
+    {
+      "nom": "Layered Papercut Shadow Box",
+      "texte": "shadow box of layered paper cutouts, stacked silhouettes in a luminous diorama, depth created by inner shadows, warm backlighting between layers, palette graded from dark to light, precise jagged cuts, shadow-theater aesthetic, visible cardboard texture, integrated LED lighting, square format 1:1"
+    },
+    {
+      "nom": "Clay Stop-Motion Animation",
+      "texte": "clay stop-motion animation, surfaces modeled with visible fingerprints, saturated matte colors, handmade miniature set, warm studio lighting, charming slight imperfection of forms, shallow macro depth of field, atmosphere of a handcrafted tale, soft vignetting, close-ups of modeling-clay textures, 16:9 format"
+    },
+    {
+      "nom": "Vaporwave Aesthetic",
+      "texte": "vaporwave aesthetic, antique marble statues on a pink and turquoise checkerboard, pixelated palm trees, 1990s operating system interface, pastel lavender and mint gradients, Japanese characters overlaid, pastel sun, VHS capture grain, dreamlike atmosphere of a deserted shopping mall, nostalgic irony, 4:3 format"
+    },
+    {
+      "nom": "Fauvist Painting",
+      "texte": "Fauvist painting, pure unnatural colors applied in violent flat fields, simplified outlined forms, dazzling Mediterranean light, acid green on pink skin, bright red on a blue background, absence of traditional modeling, free and rapid brushwork, joyful exuberance, oil on canvas without glazing, landscape format 4:3"
+    },
+    {
+      "nom": "Pointillist Painting",
+      "texte": "pointillist painting, thousands of small dots of pure color juxtaposed, optical mixing at a distance, diffuse seaside light in late afternoon, silent frozen forms, complementary palette of orange and blue, scientific rigor of color, vibrating grainy surface, calm balanced composition, landscape format 3:2"
+    },
+    {
+      "nom": "Gallant Rococo Painting",
+      "texte": "gallant Rococo painting, pastel tones of powder pink, sky blue and water green, voluminous silk drapery, gilded rocaille ornaments, romantic garden in soft light, light and vaporous brushstrokes, refined joy of a pastoral party, frame of gilded scrolls, eighteenth-century salon atmosphere, portrait format 4:5"
+    },
+    {
+      "nom": "Italian Renaissance Painting",
+      "texte": "Italian Renaissance painting, delicate sfumato without hard outlines, distant bluish landscape in atmospheric perspective, harmonious pyramidal composition, transparent oil glazes, soft golden light, idealized proportions, poplar panel with fine craquelure, serene classical balance, tones of Sienna earth and olive green, portrait format 3:4"
+    },
+    {
+      "nom": "Polaroid Instant Photograph",
+      "texte": "Polaroid instant photograph, characteristic white frame, faded colors slightly tinted green-yellow, soft blur at the edges, raw direct flash creating reflections, natural vignetting, soft grain, intimate spontaneity of a memory, slight development flaw, glossy paper texture, square format 1:1"
+    },
+    {
+      "nom": "Double Exposure Photography",
+      "texte": "double exposure photography, dark silhouette filled with a misty forest landscape, merged transparency of the two images, pure white background, sharp profile contours, monochrome blue-gray tones, poetic overlay effect, ethereal softness, fine grain, centered balanced composition, portrait format 4:5"
+    },
+    {
+      "nom": "False-Color Infrared Photography",
+      "texte": "false-color infrared photography, white and pinkish foliage as if snow-covered, deep black sky, surreal rendering of vegetation, dark smooth waters, luminous contrast, dreamlike alien atmosphere, harsh summer daylight, 720 nm filter, sharp details, palette of magenta pink and pale blue, 3:2 format"
+    },
+    {
+      "nom": "Tilt-Shift Miniature Photography",
+      "texte": "tilt-shift miniature photography, high-angle aerial view of a city, blur at the top and bottom of the frame, saturated contrasty colors, tiny people like figurines, golden afternoon light, model-railway effect, narrow focus on a central band, good legibility, 3:2 format"
+    },
+    {
+      "nom": "Technical Blueprint",
+      "texte": "technical blueprint plan, cyanotype blue background, fine precise white lines, dimensions and handwritten annotations, exploded views and cross-sections, discreet grid, meticulous engineering details, tracing-paper texture, slight fold marks, spirit of a nineteenth-century engineer, technical drawing rendering, landscape format 3:2"
+    },
+    {
+      "nom": "19th-Century Naturalist Scientific Plate",
+      "texte": "nineteenth-century scientific naturalist plate, botanical specimens painted in watercolor on cream paper, Latin annotations in brown ink, numbered captions, precise rendering of veins and stamens, details arranged in section and profile view, very light shadows, thin border, patina of an old book, portrait format 3:4"
+    },
+    {
+      "nom": "Silver Age American Comic Book",
+      "texte": "Silver Age American comic book, bold inking, mechanical Ben-Day dot shading, explosive onomatopoeia in yellow lettering, saturated primary colors, exaggerated heroic expressions, dynamic low-angle poses, slightly yellowed newsprint paper, speech bubbles and caption boxes, 1960s energy, page format 2:3"
+    },
+    {
+      "nom": "Black and White Shonen Manga",
+      "texte": "black and white shonen manga, nervous inking and speed lines, gradient mechanical screentones, intense gazes with detailed eyes, forced-perspective backgrounds, impact and explosion effects, strong contrasts between deep blacks and pure whites, dynamic broken-panel layout, weekly magazine paper, 2:3 format"
+    },
+    {
+      "nom": "Romantic Shojo Manga Illustration",
+      "texte": "romantic shojo manga illustration, big sparkling eyes, flowing hair adorned with small floral motifs, background of petals and stars, fine delicate lines, light screentones, pastel pink and lavender tones, soft emotion, vertical framing on the gaze, luminous ethereal light, colorful cover, 3:4 format"
+    },
+    {
+      "nom": "Wildstyle Graffiti Lettering",
+      "texte": "wildstyle street graffiti lettering, interlocking letters and arrows, saturated aerosol-spray colors, faded spray gradients, white outlines and cast shadows, textured concrete wall surface, deliberate paint drips, harsh urban lighting, energy of hip-hop culture, frontal view of the wall, panoramic format 16:9"
+    },
+    {
+      "nom": "Two-Color Linocut",
+      "texte": "two-color linocut, bold flat fields on textured paper, angular rustic cuts, slight registration offsets between colors, imperfect ink edges, limited palette of brick red and black, spirit of a handcrafted activist poster, visible grain of the support, simplified iconic composition, portrait format 3:4"
+    },
+    {
+      "nom": "Roman Tessera Mosaic",
+      "texte": "Roman mosaic of tesserae, small irregular cubes of stone and glass, visible dark grout lines, palette of terracotta ocher, off-white and black, geometric motifs in a braided border, surface slightly worn by time, glints of light on the golden tesserae, antique villa floor, frontal top-down view, square format 1:1"
+    },
+    {
+      "nom": "Portuguese Azulejo Tiles",
+      "texte": "Portuguese azulejos in glazed ceramic, square tiles hand-painted in cobalt blue on glossy white, narrative scenes and repeated floral motifs, glaze crazing, slight painting irregularities, facade walls bathed in Mediterranean sun, fine grout lines, shiny reflections, nostalgia of an old alley, landscape format 3:2"
+    },
+    {
+      "nom": "Medieval Woven Tapestry",
+      "texte": "woven medieval tapestry, wool and silk threads in muted plant-dyed colors, borders of flowers and fantastic animals, hunting or orchard scene on a mille-fleurs background, absence of perspective and stylized figures, visible weave texture, ancient wear and fading, dim castle light, landscape format 4:3"
+    },
+    {
+      "nom": "Medieval Illuminated Manuscript",
+      "texte": "medieval illuminated manuscript, ornate initial in gold leaf, margins populated with plant motifs and fantastic beasts, slightly wavy parchment, gothic calligraphy in brown ink, dazzling lapis lazuli and vermilion pigments, framed miniature scene, metallic shine under the light, scriptorium atmosphere, portrait format 3:4"
+    },
+    {
+      "nom": "Contemporary Arabic Calligraphy",
+      "texte": "contemporary Arabic calligraphy, large gestures of a cut reed in black ink, ample rhythmic loops, circular spiral composition, tea-stained paper background, scattered gold leaf, tension between legibility and abstraction, raking light revealing the thickness of the ink, square format 1:1"
+    },
+    {
+      "nom": "Chinese Shanshui Landscape Painting",
+      "texte": "Chinese shanshui landscape painting, mountains suspended in mist, twisted pines and thin waterfalls, floating perspective across several planes, delicate gradient ink washes, blue-gray void of the sky, tiny pavilion and traveler, ethereal tones on raw silk, philosophical serenity, vertical scroll, 1:3 format"
+    },
+    {
+      "nom": "Naive Painting",
+      "texte": "naive painting, simplified colorful perspective, characters with childlike proportions, lush jungle with stylized leaves, frank gouache colors, absence of modeling and shadow, details repeated with patience, flat intense blue sky, sincere and poetic charm, canvas with deliberately clumsy outlines, landscape format 4:3"
+    },
+    {
+      "nom": "Spontaneous Outsider Art",
+      "texte": "spontaneous outsider art, obsessive drawing in marker and pencil, distorted figures and invasive writing, horror of emptiness filling the whole surface, raw colors, trembling repetitive lines, crumpled scrap-paper support, strange and sincere inner universe, total absence of academic conventions, portrait format 3:4"
+    },
+    {
+      "nom": "Suprematist Minimalism",
+      "texte": "suprematist minimalism, black square on an off-white background, geometric shapes floating off balance, palette reduced to red, black and white, total absence of representation, essential empty space, flat matte surfaces, austere rigor, tension of pure abstraction, square format 1:1"
+    },
+    {
+      "nom": "Optical Illusion Op Art",
+      "texte": "optical illusion op art, black and white patterns of wavy lines and distorted checkerboards, hypnotic visual vibration, apparent relief and movement effects, extreme contrast, perfect geometric precision, sensation of vertigo, smooth printed surface, square format 1:1"
+    },
+    {
+      "nom": "Abstract Expressionism",
+      "texte": "abstract expressionism, large canvas of energetic gestures, paint drips and splashes, layered and scraped surfaces, violent palette of blacks, reds and ochres, no recognizable subject, thick palette-knife matter, physical energy of the artist's body, monumental scale, landscape format 4:3"
+    },
+    {
+      "nom": "Digital Glitch Art",
+      "texte": "digital glitch art, shifted bands of pixels, red and cyan chromatic aberrations, deliberate JPEG compression artifacts, broken scan lines, data distortion, saturated colors on a black background, failing-screen effect, aesthetic of technological breakdown, 16:9 format"
+    },
+    {
+      "nom": "Infinite Fractal Art",
+      "texte": "infinite fractal art, self-similar patterns in seashell spirals, psychedelic gradients of copper and electric blue, ultra-detailed rendering at every scale, liquid glass sheen, vertiginous depth, complex symmetry, deep black background, dazzling mathematical rendering, square format 1:1"
+    },
+    {
+      "nom": "Bioluminescent Abyssal Photography",
+      "texte": "bioluminescent abyssal photography, translucent phosphorescent creatures in total darkness, electric blue and acid green glows, suspended particles like marine snow, entirely organic lighting, soft focus, atmosphere of silent depth, high-sensitivity digital noise, 16:9 format"
+    },
+    {
+      "nom": "Deep-Sky Astrophotography",
+      "texte": "deep-sky astrophotography, Milky Way arching above a silhouetted horizon, red and blue nebulae, sharp pinpoint stars, tracked long exposure, pure black sky, discreet green airglow, dusty galactic details, silence of the night at altitude, 14 mm wide-angle f/2.8, 3:2 format"
+    },
+    {
+      "nom": "Natural-Light Underwater Photography",
+      "texte": "natural-light underwater photography, sun rays piercing the turquoise water, rippling caustics on the sand, sparkling bubbles, gradient from turquoise to deep blue, suspended silhouette, limpid transparency, peaceful floating atmosphere, dome-port wide angle, 3:2 format"
+    },
+    {
+      "nom": "Dark Chiaroscuro Food Photography",
+      "texte": "dark chiaroscuro food photography, plate on black slate, soft directed side light, light steam, crispy textures and glossy sauces, dark wood background, patinated props, rich warm saturation, very shallow depth of field, bistro-table atmosphere, 90 mm lens f/2.8, 4:5 format"
+    },
+    {
+      "nom": "Scandinavian Architectural Visualization",
+      "texte": "Scandinavian architectural visualization, bright light-wood interior, large windows opening onto a Nordic landscape, soft even light of an overcast sky, wool textiles, clean lines, palette of white, beige and sage green, sensation of hygge calm, clean photorealistic render, corrected vertical perspectives, landscape format 3:2"
+    },
+    {
+      "nom": "Luxury Product Packshot",
+      "texte": "luxury product packshot on a gradient background, mirror-like reflective surface, carefully controlled multi-source studio lighting, edges highlighted by light strips, absence of dust, controlled contrast, sharp reflections, accurate faithful colors, shine of polished metal, premium advertising rendering, square format 1:1"
+    },
+    {
+      "nom": "1970s Italian Giallo",
+      "texte": "1970s Italian giallo aesthetic, unmotivated red and blue lighting, psychedelic design interiors, black leather gloves in close-up, sudden zooms, saturated film colors, baroque stylized staging, atmosphere of erotic thriller and horror, 35 mm film grain, 2.35:1 format"
+    },
+    {
+      "nom": "Spaghetti Western",
+      "texte": "spaghetti western, arid plain under a merciless sun, extreme close-ups of squinting eyes, suspended dust, scorched sepia and ocher colors, crushed shadows under hats, distant silhouettes in a wide frame, silent tension before a duel, Techniscope film grain, 2.35:1 format"
+    },
+    {
+      "nom": "1950s Atompunk Retrofuturism",
+      "texte": "1950s atompunk retrofuturism, elegant flying saucers, interiors with aerodynamic curves, palette of turquoise, orange and cream, atom and star shapes, technological optimism, bright light of a kitchen of the future, gouache advertising illustration, shiny chromes, cursive lettering, landscape format 4:3"
+    },
+    {
+      "nom": "Luminous Solarpunk",
+      "texte": "luminous solarpunk, green city with planted roofs and solar panels, organic architecture in wood and glass, clear summer-morning sky, elegant wind turbines, abundant golden light, palette of fresh greens and sun yellow, harmony between technology and nature, optimistic detailed illustration, panoramic format 16:9"
+    },
+    {
+      "nom": "Industrial Dieselpunk",
+      "texte": "industrial dieselpunk, heavy machines with massive rivets, oily iron-gray metal, chimney smoke, palette of iron gray and rust brown, orangey sodium lights, faded propaganda posters, war zeppelins in a polluted sky, dark dusty atmosphere, tinted black and white film grain, 21:9 format"
+    },
+    {
+      "nom": "Victorian Gothic",
+      "texte": "Victorian Gothic, misty manor with pointed windows, stormy twilight sky, crows and climbing ivy, trembling candlelight, black velvet and lace, palette of charcoal gray and deep violet, atmosphere of a fantasy novel, dense ground fog, dramatic contrast, portrait format 3:4"
+    },
+    {
+      "nom": "Oil-Painted Dark Fantasy",
+      "texte": "oil-painted dark fantasy, dark warrior in a devastated landscape, fiery stormy sky, detailed battered armor, dramatic raking light, muted colors with accents of blood red, powerful brushstrokes, atmosphere of epic legend, 1970s novel cover, portrait format 2:3"
+    },
+    {
+      "nom": "Colorful Heroic Fantasy",
+      "texte": "colorful heroic fantasy, luminous kingdom with crystal towers, floating mountains under a sky with two moons, iridescent magical light, majestic creatures, meticulous matte painting details, saturated palette of blues and golds, breath of adventure, layered atmospheric depth, panoramic format 16:9"
+    },
+    {
+      "nom": "Isometric Miniature Diorama",
+      "texte": "isometric miniature diorama, cutaway room floating on a plain background, extremely detailed tiny furniture, warm light from small lamps, soft silky 3D rendering, soft ambient shadows, wood and fabric materials, cozy tidy atmosphere, 45-degree angle, clean Blender render, square format 1:1"
+    },
+    {
+      "nom": "Voxel Art",
+      "texte": "voxel art made of cubes, landscape built from small colorful blocks, soft global illumination and cubic shadows, transparent cubic water, vivid pastel palette, light depth of field, spirit of a digital building toy, geometric trees and clouds, playful nostalgia, clean render, 16:9 format"
+    },
+    {
+      "nom": "Cel-Shaded Video Game Render",
+      "texte": "cel-shaded video game render, stepped shading with sharp bands, thick black outlines around forms, bright flat colors, stylized specular highlights, cartoon lighting, hand-painted textures, fluid motion frozen, aesthetic of an interactive comic, colorful gradient sky, 16:9 format"
+    },
+    {
+      "nom": "Expressive Rotoscope",
+      "texte": "expressive rotoscoping, movement drawn over filmed footage, trembling outlines and shifting flat colors, paint textures that ripple, distorted dreamlike realism, vibrating pencil lines, waking-dream atmosphere, fluid palette, reinterpreted natural lighting, 16:9 format"
+    },
+    {
+      "nom": "Chalk Drawing on Blackboard",
+      "texte": "chalk drawing on a blackboard, powdery white and colored strokes, partial erasing leaving smudges, slightly scratched slate texture, handwritten lesson writing, simple diagrams and arrows, uniform classroom lighting, small chalk fragments at the edge, nostalgic studious ambiance, landscape format 4:3"
+    },
+    {
+      "nom": "Hyperrealistic Colored Pencil Drawing",
+      "texte": "hyperrealistic colored pencil drawing, superimposed thin layers of pigment, incredibly precise skin or fruit textures, slightly visible paper grain, meticulous reflections, soft color transitions, controlled studio lighting, microscopic patience, almost photographic rendering on white paper, 4:5 format"
+    },
+    {
+      "nom": "Charcoal Drawing on Ivory Paper",
+      "texte": "charcoal drawing on ivory paper, velvety blacks smudged with the finger, ample gestural hatching, highlights reserved with an eraser, traces of charcoal dust, deep contrast between shadows and white, expressive studio sketch, sober composition, dramatic atmosphere, portrait format 3:4"
+    },
+    {
+      "nom": "Old Master Sanguine Study",
+      "texte": "old master sanguine study, red-brown strokes on cream paper, parallel diagonal hatching, volumes suggested by sober modeling, mirror-writing annotations in the margin, slight moisture stains, multiple studies on the same sheet, tenderness of gesture, spirit of a Renaissance notebook, 4:3 format"
+    },
+    {
+      "nom": "India Ink Wash on Wet Paper",
+      "texte": "India ink wash on wet paper, clouds of melting spontaneous grays, soft bleeding edges, controlled drips, touches of dense black, airy transparency, atmosphere of mysterious fog, fibrous texture, diffuse light, abstract composition suggesting a landscape, landscape format 3:2"
+    },
+    {
+      "nom": "Soft Pastel Painting",
+      "texte": "dry pastel painting, velvety powdery pigments on tinted paper, passages rubbed with the finger, vibrant touches of light color, soft end-of-day light, visible grain of the support, soft blends of pinks, oranges and violets, spirit of an Impressionist salon, light traces of powder, 4:5 format"
+    },
+    {
+      "nom": "1960s Children's Book Illustration",
+      "texte": "1960s children's book illustration, matte gouache with textured flat fields, simplified and funny shapes, limited palette of orange, turquoise and mustard yellow, stamp and stencil effects, printed paper screen texture, round expressive characters, soft playful atmosphere, spacious layout, square format 1:1"
+    },
+    {
+      "nom": "1930s Vintage Travel Poster",
+      "texte": "1930s vintage travel poster, landscape stylized in large smooth flat fields, airbrush gradients, elegant cursive lettering, radiating sun, warm palette of ocean blues and oranges, simplified perspective, spirit of escape, slightly patinated lithographed paper, portrait format 2:3"
+    },
+    {
+      "nom": "Postwar Pin-Up Illustration",
+      "texte": "postwar pin-up illustration, glazed smooth oil painting, bright warm colors, graceful poses, flattering studio lighting, plain gradient background, gleam of red lips, American calendar style, delicate airbrush, glossy varnish, slight paper patina, portrait format 3:4"
+    },
+    {
+      "nom": "American Traditional Tattoo",
+      "texte": "American traditional tattoo, thick black outlines, flat red, yellow, green and blue colors, motifs of roses, daggers and banners, simple stippled shading, strong readability from a distance, slightly irritated skin texture around, cream flash-sheet background, 1940s sailor spirit, frontal composition, portrait format 3:4"
+    },
+    {
+      "nom": "Dotwork Blackwork Tattoo",
+      "texte": "dotwork blackwork tattoo, mandala motifs and sacred geometry, thousands of black ink dots, perfect symmetry, subtle density gradients, very precise fine lines, sensation of engraving on skin, immaculate white paper background, meditative and ritual atmosphere, circular composition, square format 1:1"
+    },
+    {
+      "nom": "Hand Embroidery Textile Art",
+      "texte": "hand embroidery textile art, colored cotton and silk threads, visible cross stitches and chain stitches, relief of threads on raw linen, blended shades between strands, abundant floral motifs, soft side lighting, one loose thread, spirit of a patient grandmother's handiwork, close-up view, square format 1:1"
+    },
+    {
+      "nom": "Traditional Patchwork Quilt",
+      "texte": "traditional patchwork quilt, squares of fabric with varied patterns sewn together, visible quilting stitches, faded warm colors, textures of cotton and calico, composition in geometric star blocks, soft folds, window light of a country house, cozy ambiance, landscape format 4:3"
+    },
+    {
+      "nom": "Murano Blown Glass",
+      "texte": "Murano blown glass, translucent sculpture of melting colors, trapped air bubbles, white filigree twists, liquid shine, colored reflections cast on the background, backlit lighting, fluid lines with sensual curves, bright glassmaker's workshop, soft focus, portrait format 4:5"
+    },
+    {
+      "nom": "Neoclassical Carrara Marble Sculpture",
+      "texte": "neoclassical sculpture in white Carrara marble, wet drapery of unreal fineness, polished surfaces with a pearly sheen, discreet gray veins, soft museum light on a dark background, ideal balance of proportions, soft shadows in the folds, solemn silence, slight low-angle view, portrait format 3:4"
+    },
+    {
+      "nom": "Impressionist-Inspired Patinated Bronze Sculpture",
+      "texte": "patinated bronze sculpture with Impressionist inspiration, rough surfaces showing modeling imprints, shades of verdigris and warm brown, raking light emphasizing the reliefs, tormented expressive volume, raw plinth, dark gray background, museum ambiance, three-quarter view, 4:5 format"
+    },
+    {
+      "nom": "Stoneware Ceramic with Running Glazes",
+      "texte": "stoneware ceramic with running glazes, raw hand-thrown clay body, olive green and blue ash drips, irregular firing marks, earthy organic tones, finger traces, soft natural window light, patinated wooden table, wabi-sabi spirit, slight assumed asymmetry, square format 1:1"
+    },
+    {
+      "nom": "Illuminated Ice Sculpture",
+      "texte": "illuminated ice sculpture, crystalline transparency crossed by frozen bubbles, polished edges and shiny facets, blue interior colored lighting, cold mist on the ground, reflections on wet surfaces, black night background, slight melting in drops, polar atmosphere, precise focus, portrait format 4:5"
+    },
+    {
+      "nom": "Long-Exposure Light Painting",
+      "texte": "long-exposure light painting, colored light trails drawn in the dark, fluid curves and interlaced lines of light, total night without ambient light, tripod and 30-second exposure, vivid red, green and blue neons, luminous calligraphy effect, faint ghostly silhouette, minimal noise, 3:2 format"
+    },
+    {
+      "nom": "1970s Kodachrome Color Street Photography",
+      "texte": "1970s Kodachrome-style color street photography, saturated reds and warm yellows, fine grain, marked contrasts, direct low-sun light, painted signs, chromed American car bodies, slight orange cast, nostalgia of a road trip, casual framing, 50 mm lens, 3:2 format"
+    },
+    {
+      "nom": "Rainy Neon Hong Kong Cinema",
+      "texte": "Hong Kong neon-and-rain cinema, saturated greens and reds, slowed motion blur, narrow alleys lit by signs, reflections on fogged windows, off-center romantic framing, 35 mm film grain, atmosphere of sensual solitude, slow shutter speed, warm melancholic tones, 1.85:1 format"
+    },
+    {
+      "nom": "Perfectly Symmetrical Pastel Comedy",
+      "texte": "visual comedy with perfect symmetry, centered frontal framing, pastel palette of powder pink, mint and butter yellow, precise meticulous miniature-style sets, flat wide shots, lateral camera movement, costumes matched to the walls, deadpan humor, uniform light without harsh shadows, 1.37:1 format"
+    },
+    {
+      "nom": "Silent Expressionist Cinema",
+      "texte": "silent expressionist cinema, painted sets with oblique perspectives, painted shadows on the walls, dark makeup around the eyes, black and white tinted midnight blue, iris light effects, ornate intertitles, old film grain with scratches, nightmarish fantasy atmosphere, iris-shaped vignetting, 4:3 format"
+    },
+    {
+      "nom": "French New Wave",
+      "texte": "French New Wave, natural black and white in available light, handheld camera, jump cuts, shooting on real Parisian locations, smoky cafés and cobblestone sidewalks, spontaneity of gesture, 16 mm film grain, insolent looks to camera, free relaxed composition, charm of freedom, 1.37:1 format"
+    },
+    {
+      "nom": "Hollywood Orange and Teal Blockbuster",
+      "texte": "Hollywood blockbuster in orange and teal, contrasty color grading, luminous explosions, suspended dust, blue anamorphic flares, spectacular scale, heroic low angles, clean digital grain, wide depth of field, action energy, end-of-day lighting, IMAX 1.43:1 format"
+    },
+    {
+      "nom": "16 mm Film Documentary",
+      "texte": "16 mm film documentary, handheld camera, natural light without artifice, visible grain and desaturated colors, slight focus blur, sincere moments, imperfect framing, dust and projection scratches, atmosphere of authentic reportage, faded colors of the 1970s, 4:3 format"
+    },
+    {
+      "nom": "VHS Found Footage",
+      "texte": "VHS cassette found-footage aesthetic, unstable tracking, analog noise and noise lines, smeared red and cyan colors, orange timestamp in the corner, shaky amateur framing, direct camcorder light, atmosphere of an unsettling family memory, low resolution, damaged magnetic tape, 4:3 format"
+    },
+    {
+      "nom": "1970s Vernacular Photography",
+      "texte": "1970s vernacular photography, color print with yellowed tones, clumsy framing of a family snapshot, direct flash crushing the shadows, interiors with orange wallpaper patterns, window reflections, rounded white corners, slight scratch, atmosphere of a period living room, intimate nostalgia, square format 1:1"
+    },
+    {
+      "nom": "1980s Memphis Design",
+      "texte": "1980s Memphis design, playful geometric shapes like confetti, zigzags, checkerboards and polka dots, saturated pink, turquoise and yellow colors, glossy laminate surfaces, offbeat asymmetrical objects, sharp shadows, pop and irreverent spirit, white or terrazzo-grain background, scattered composition, square format 1:1"
+    },
+    {
+      "nom": "International Typographic (Swiss) Poster",
+      "texte": "International Typographic Style poster, rigorous grid, large Helvetica typography, left alignment and asymmetry, contrasty black and white photography, single bright red color, generous white space, clear hierarchy, crisp offset printing, rational spirit of the 1960s, portrait format 2:3"
+    },
+    {
+      "nom": "1967 San Francisco Psychedelic Poster",
+      "texte": "1967 San Francisco psychedelic poster, melting wavy lettering almost illegible, vibrant complementary colors of orange and violet, mandala and flower motifs, mirror symmetry, fluid outlines, visual vibration, slightly stained printed paper, spirit of a concert and the Summer of Love, portrait format 2:3"
+    },
+    {
+      "nom": "Photocopied Punk Collage",
+      "texte": "photocopied punk collage, ransom-note cut-out letters, grainy black and white of the photocopier, visible adhesive tape, torn paper edges, ink stains, raw graphic rage, aggressive breaking lines, a few neon red flat fields, 1970s fanzine spirit, chaotic composition, portrait format 3:4"
+    },
+    {
+      "nom": "Dadaist Collage",
+      "texte": "Dadaist collage, newspaper and old illustration cutouts, absurd juxtapositions of images, mismatched typefaces, yellowed torn paper, visible glue, irony against the established order, black and white enhanced with touches of red, messy and funny composition, old paper texture, landscape format 4:3"
+    },
+    {
+      "nom": "Black and White Surrealist Photomontage",
+      "texte": "black and white surrealist photomontage, silhouettes assembled seamlessly, impossible scales, dramatic stormy sky, consistent shadows, fineness of silver grain, atmosphere of dreamlike strangeness, theatrical lighting, precise cutouts, subtly fused images, 4:5 format"
+    },
+    {
+      "nom": "Latin American Magical Realism",
+      "texte": "Latin American magical realism, everyday scene bathed in golden light with a marvelous element treated naturally, warm earth and yellow colors, precise details of fabric and vegetation, warm poetic atmosphere, soft oil, tropical afternoon sky, mysterious calm, landscape format 4:3"
+    },
+    {
+      "nom": "Pictorial Hyperrealism",
+      "texte": "pictorial hyperrealism, microscopic details of reflections on glass and chrome, smooth paint without brush marks, full photographic sharpness, perfect water droplets, full-frame composition, end-of-day urban lighting, accurate colors, obsessive meticulousness, large format, 3:2 format"
+    },
+    {
+      "nom": "Photorealistic Liquid Chrome",
+      "texte": "photorealistic liquid chrome render, fluid mirror metal with sensual curves, HDRI environment reflections, levitating drops, soft studio lighting, gradient gray background, perfect shine without imperfection, sensation of liquid weight, delicate contact shadows, high-end 3D rendering aesthetic, square format 1:1"
+    },
+    {
+      "nom": "Kinetic Light Art Installation",
+      "texte": "kinetic light art installation, rotating light panels, moiré patterns changing with the gaze, mirrors and plexiglass, colored reflections projected on the wall, hypnotic rhythm, light suspended structures, dynamic lighting, long exposure revealing movement, contemporary gallery aesthetic, 3:2 format"
+    },
+    {
+      "nom": "Monumental Land Art",
+      "texte": "monumental land art, spiral of stones on a salt lake, immense scale in a desert, aerial drone view, raking light revealing the reliefs, pink and violet gradient sky, colors of salt and red water, harmony between human intervention and earth, cosmic silence, panoramic format 16:9"
+    },
+    {
+      "nom": "Black and White Stencil Street Art",
+      "texte": "black and white stencil street art, precise cut-out silhouettes, red paint splatters, damaged brick wall, torn posters in the background, ironic message, sharp contrast, nocturnal urban lighting, rough wall texture, street photography grain, portrait format 3:4"
+    },
+    {
+      "nom": "Monumental Mexican Muralism",
+      "texte": "monumental Mexican muralism, massive figures with sculptural forms, flat fields of ochre, Sienna earth and red, crowd in epic movement, crushing perspective, simple powerful outlines, fresco on a stone wall, late-afternoon light, social and historical discourse, panoramic format 3:1"
+    },
+    {
+      "nom": "Prehistoric Cave Art",
+      "texte": "prehistoric rock art, animal silhouettes in red ocher and charcoal, irregular rock surface, wall relief used as volume, hand stencils blown with pigment, flickering torchlight, deep cave shadows, patina of time, powerful simplicity, landscape format 3:2"
+    },
+    {
+      "nom": "Ancient Egyptian Bas-Relief",
+      "texte": "ancient Egyptian bas-relief, figures in profile with shoulders frontal, hieroglyphs aligned in columns, lapis blue, turquoise and red ocher pigments on limestone, incised outlines, golden glow, raking light revealing the depth of the cuts, wear of millennia, hieratic majesty, landscape format 3:2"
+    },
+    {
+      "nom": "Maya Glyphic Art",
+      "texte": "Maya glyphic art, glyphs in cartouches carved in stone, profile figures with feathered headdresses, cinnabar red on limestone, humid jungle and moss, light filtered through foliage, jade ornament details, atmosphere of a forgotten temple, deep relief, portrait format 3:4"
+    },
+    {
+      "nom": "Indonesian Batik on Cotton",
+      "texte": "Indonesian batik on cotton, wax-resist motifs in fine lines, deep indigo and soga brown, characteristic wax crackle, repetitive rhythm of flowers and spirals, visible textile texture, soft lighting, slight handcrafted irregularities, draped fabric, square format 1:1"
+    },
+    {
+      "nom": "Fluid Pigment Silk Painting",
+      "texte": "silk painting with fluid pigments, colors diffused into the fibers, gold gutta outlines, delicate motifs of flowers and cranes, light transparency of stretched silk, backlit lighting, satiny reflections, soft palette of pink, ivory and water green, refined grace, portrait format 3:4"
+    },
+    {
+      "nom": "Mughal Indian Miniature",
+      "texte": "Mughal Indian miniature, fine mineral pigments on paper, meticulous details of embroidery and gardens, gilded decorative borders, raised viewpoint, delicate profile faces, palette of ruby, emerald and gold, single-hair brush finesse, court scene, light without cast shadow, portrait format 3:4"
+    },
+    {
+      "nom": "Madhubani Folk Painting",
+      "texte": "Madhubani folk-style Indian painting, thick black outlines, dense filling of hatching and dot motifs, fish, peacocks and lotus flowers, natural red, yellow and green colors, horror of emptiness, ornate borders, handmade paper texture, warm flat fields, square format 1:1"
+    },
+    {
+      "nom": "Wabi-Sabi Kintsugi Still Life",
+      "texte": "wabi-sabi still life, imperfect bowl repaired with gold kintsugi, dry branch in a vase, plastered wall background, soft side window light, moss-beige and gray tones, beauty of imperfection, large empty space, worn wood texture, shallow depth of field, 85 mm lens, 4:5 format"
+    },
+    {
+      "nom": "Minimalist Ikebana Arrangement",
+      "texte": "minimalist ikebana arrangement, a few branches and a flower in asymmetrical balance, dominant slender line, low dark vase, plain light background, diffuse natural light, soft shadow on the support, Zen sobriety, active emptiness, details of plant textures, studio photography, portrait format 4:5"
+    },
+    {
+      "nom": "Experimental Typographic Poster",
+      "texte": "experimental typographic poster, giant distorted overlapping letters, contrasting fluorescent colors, play of scale and weight, deliberately broken grid, risograph grain, text as image, overflow beyond the frame, noisy visual energy, two-ink printing, portrait format 2:3"
+    },
+    {
+      "nom": "Isometric Infographic",
+      "texte": "isometric infographic, three-dimensional blocks in flat colors, simplified icons and labels, flow of clear arrows, consistent palette of blue, orange and gray, long shadows, visible isometric grid, didactic legibility, clean white background, precise geometric details, modern technical-manual design, landscape format 16:9"
+    },
+    {
+      "nom": "Kustom Kulture",
+      "texte": "kustom kulture, car body painted in candy red, flames and fine-line pinstriping, metallic glitter in the clear coat, sparkling chromes, sky reflections of the desert, atmosphere of a hot-rod gathering, low sun, saturated colors, luxuriant shine, 3:2 format"
+    },
+    {
+      "nom": "Sculptural Avant-Garde Haute Couture",
+      "texte": "sculptural avant-garde haute couture, oversized architectural silhouette, rigid pleated fabrics, unexpected volumes, off-white studio background, soft large-source light, precise stitching details, atmosphere of a Parisian couture show, strange elegance, full-length fashion photography, 70 mm lens, 2:3 format"
+    },
+    {
+      "nom": "Golden Hour Wildlife Photography",
+      "texte": "golden hour wildlife photography, wild subject lit in profile by a low sun, backlit fur or feathers in a halo, creamy savanna background, alert gaze, perfect sharpness on the eye, warm amber colors, suspended dust, 400 mm telephoto f/4, 3:2 format"
+    },
+    {
+      "nom": "Dramatic Long-Exposure Seascape",
+      "texte": "dramatic long-exposure landscape, sea smoothed into a silk mist, clouds streaked into trails, shiny black rocks in the foreground, pink and blue twilight sky, 10-stop ND filter, pier in perspective, absolute calm, composition with leading lines, 16 mm wide angle, 3:2 format"
+    },
+    {
+      "nom": "Minimalist Japanese Mist Photography",
+      "texte": "minimalist Japanese mist photography, tree silhouettes in a milky white, large empty spaces, very soft pearl-gray tones, absence of contrast, invisible horizon line, meditative atmosphere, fine grain, clean airy composition, diffuse dawn light, panoramic format 2:1"
+    },
+    {
+      "nom": "Abstract Aerial Drone Photography",
+      "texte": "abstract aerial drone photography, geometric patterns of fields and rivers, colors of earth, turquoise and ocher, vertical 90-degree view, raking light of the rising sun, rhythm of sinuous lines, graphic composition without horizon, total sharpness, ambiguous scale, square format 1:1"
+    },
+    {
+      "nom": "Colorized Electron Microscopy Image",
+      "texte": "colorized electron microscopy image, microscopic structures with precise reliefs, vivid false colors on a black background, immense depth of field, textures of spores and crystals, soft scan shading, strange organic forms, atmosphere of natural science fiction, extreme resolution, 4:3 format"
+    },
+    {
+      "nom": "Crystal Mineral Photography",
+      "texte": "crystal mineral photography, split amethyst geode, transparent facets and violet reflections, controlled studio light with backlighting, raw rock texture around, matte black background, focus stacking, gemstone sparkle, rich contrasts, 100 mm macro lens, 4:5 format"
+    },
+    {
+      "nom": "Supercell Thunderstorm Photography",
+      "texte": "supercell thunderstorm photography, sculpted anvil cloud, unsettling greenish light, branching lightning in the field, golden plain in the foreground, dramatic contrasts, visible rotating structure, atmosphere of silent menace, wide angle, saturated dark colors, panoramic format 16:9"
+    },
+    {
+      "nom": "Victorian Circus Poster",
+      "texte": "Victorian circus poster, varied serif lettering with decorative flourishes, vignettes of tightrope walkers and trained animals, red, cream and black colors, yellowed paper with worn edges, slightly bleeding ink, ornamental frames, atmosphere of a fair of old, dense column composition, portrait format 2:3"
+    },
+    {
+      "nom": "1990s 3D Game Graphics",
+      "texte": "1990s 3D game graphics, angular polygons, stretched low-resolution textures, absence of smoothing, close fog, saturated colors, vertex lighting, nostalgic atmosphere of a gray console, flickering outlines, distorted perspective, 4:3 format"
+    },
+    {
+      "nom": "Terminal ASCII Art",
+      "texte": "terminal ASCII art, phosphorescent green characters on a black background, monospace text grid, gradients created by symbol density, CRT scan flicker, blinking cursor, retro hacker aesthetic, slight screen curvature, signal noise, 4:3 format"
+    },
+    {
+      "nom": "Y2K Holographic Aesthetic",
+      "texte": "Y2K holographic aesthetic, iridescent surfaces in gradients of pink, silver and ice blue, bulbous translucent shapes, four-pointed stars, rounded chrome typography, pixelated sky background, plastic glitter, technological optimism of the year 2000, soft glossy lighting, square format 1:1"
+    },
+    {
+      "nom": "Space Science-Fiction Matte Painting",
+      "texte": "space science-fiction matte painting, giant orbital station in front of a ringed planet, light of a distant sun, colorful nebula in the background, colossal scale, details of metal structures, atmosphere of grandiose solitude, palette of steel blue and orange, layered depth, 21:9 format"
+    },
+    {
+      "nom": "Kawaii Chibi Universe",
+      "texte": "kawaii chibi universe, round characters with big eyes, pastel candy colors, thick soft outlines, stars and hearts around, pink blush on the cheeks, plain bright background, sticker rendering with white border, joyful expression, glossy shine, assumed cuteness, square format 1:1"
+    },
+    {
+      "nom": "Papier-Mâché and Cardboard Sculpture",
+      "texte": "papier-mâché and cardboard sculptures, raw forms assembled with glue, bright acrylic paint, visible brushstrokes, charming imperfections, torn edges of newspaper, diffuse studio light, spirit of a popular festival, saturated colors, irregular textured surface, 4:3 format"
+    },
+    {
+      "nom": "Neon Sign in the Night",
+      "texte": "neon sign in the night, curved glowing glass tubes, halo of pink and blue light on a brick wall, slight haze, reflections on the wet sidewalk, visible cables, glowing cursive lettering, atmosphere of a night bar, dense dark background, night grain, 35 mm lens f/1.8, 3:2 format"
+    },
+    {
+      "nom": "19th-Century Romantic Landscape Painting",
+      "texte": "nineteenth-century Romantic landscape painting, sublime cliff overlooking a raging sea, sky heavy with dramatic clouds, tiny human silhouette facing the horizon, divine light breaking through the clouds, palette of dark brown and gold, atmosphere of wild grandeur, finely glazed oil on canvas, monumental vertical composition, portrait format 3:4"
+    }
+  ]
+}

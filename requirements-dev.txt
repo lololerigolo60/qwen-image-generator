@@ -1,0 +1,3 @@
+# Dependances de developpement (tests uniquement, hors requirements.txt).
+# Installees separement : .venv/Scripts/python.exe -m pip install -r requirements-dev.txt
+pytest==9.2.0

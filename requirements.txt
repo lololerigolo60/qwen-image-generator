@@ -1,0 +1,38 @@
+# Requirements for the Qwen-Image 2.1 generator (Windows / RTX 5090).
+#
+# The first line is mandatory: the "torch==2.9.1+cu128" wheel (CUDA 12.8,
+# Blackwell sm_120) only exists on PyTorch's own index, not on PyPI. The
+# extra index keeps resolving the other packages normally.
+--index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://pypi.org/simple
+
+# CUDA 12.8 build required for the RTX 5090 (sm_120).
+torch==2.9.1+cu128
+
+# Official Windows wheels of Triton (required by torch.compile / torch
+# Inductor, used by the experimental "fast mode"). The "triton" name on
+# PyPI is the Linux build (empty on Windows); these +win_amd64 wheels
+# are the ones Microsoft/PyTorch publish for Windows.
+triton-windows==3.5.1.post24
+
+# torchvision: required by transformers 5.x (the Qwen3VLVideoProcessor
+# of the official Qwen-Image-2.1 repository imports it). cu128 build
+# coupled with torch 2.9.1.
+torchvision==0.24.1+cu128
+
+# transformers >= 5.17: "qwen3_vl" architecture of the text encoder.
+transformers==5.26.0
+# diffusers >= 0.41.0: "QwenImage21Pipeline" (verified 0.41.0 .. 0.43.0).
+diffusers==0.43.0
+accelerate==1.16.0
+safetensors==0.8.0
+# numpy >= 2.4 requires Python >= 3.12 (venv created by lancer.bat).
+numpy==2.5.5
+pillow==13.0.0
+customtkinter==6.0.0
+huggingface_hub==2.6.0
+# scipy: REQUIRED when the "beta" scheduler is selected (moteur.py builds
+# FlowMatchEulerDiscreteScheduler with use_beta_sigmas=True; diffusers then
+# raises ImportError without scipy). Version verified installed. See
+# RECHERCHE.md "Scout T0.7".
+scipy==1.18.1
