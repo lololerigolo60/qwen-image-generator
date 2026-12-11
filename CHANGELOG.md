@@ -930,3 +930,42 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   E3/E5/E7) ; pytest 200 passed. ui.py : 1924 -> 1519 lignes
   (critere final de l'etape 8 : < 800, atteinte en 8f). Pas de point
   NON VERIFIE (deplacement verbatim, aucun comportement modifie).
+
+- E8e (2026-12-11) : extraction de l'onglet Parametres, reglages, LoRA
+  et presets dans ui_parametres.py (ParametresMixin, etape 8e). Code
+  deplace verbatim sauf trois lignes documentees (imports paresseux,
+  pattern 8b). Deplace : la region methodes (collecte et sauvetage des
+  reglages, seed, modeles custom, LoRA, presets, diagnostic) dans la
+  classe ParametresMixin ; les chunks constructeur P1 (offload/inactif/
+  fp8/quantization) et P2 (VAE, modeles custom, LoRA, serveur LLM,
+  bouton diagnostic) dans _construire_zone_parametres(s_param), appele
+  depuis _construire_interface a l'emplacement de P1. Le bloc Scheduler
+  (parent s) reste dans ui.py a la place de P2. Changement d'ordre de
+  creation : les widgets P1+P2 sont maintenant crees avant le bloc
+  Scheduler (auparavant entrelaces) : inoffensif, parents distincts,
+  aucune reference croisee a la construction. Les constantes
+  VAES_DISPONIBLES et _DELAIS_INACTIF sont deplacees entierement dans
+  ui_parametres.py (zero usage restant dans ui.py, zero reference dans
+  les tests) ; SCHEDULEURS reste (utilise par le Scheduler). Imports
+  paresseux documentes : _copier_diagnostic ajoute « from ui import
+  _CHEMIN_LOG, _info_gpu, _texte_diagnostic, _versions_installees »
+  (ui.py importe ce module en tete, import circulaire) ;
+  _enregistrer_presets_ui appelle ui._demander_texte (le test patche ce
+  nom), pattern identique a ui_prompteur.py. ui.py : « filedialog »
+  retire de l'import tkinter (orphelin cree par ce deplacement) et
+  « import llm_local » retire (son seul usage etait P2 ; l'import
+  local reste) ; ligne de classe devenue class Application(ParametresMixin,
+  GalerieMixin, FileMixin, PrompteurMixin, ctk.CTk). Tests : une ligne
+  modifiee dans test_parcourir_fichier_inscrit_le_fichier_choisi, cible
+  du patch ui.filedialog -> ui_parametres.filedialog (meme objet
+  partage tkinter.filedialog, l'attribut ui.filedialog n'existe plus).
+  Auto-controle verbatim contre git show HEAD:ui.py : W1 = P1 (31
+  lignes), W2 = P2 (96 lignes), W3 = region (315 lignes non vides,
+  317 avec les 3 reecritures) presentes chacune comme occurrence
+  contigue unique et inchangee dans ui_parametres.py, dans l'ordre
+  P1 < P2 < region. Gate : py_compile OK ; pyflakes sans « redefinition
+  of unused » nouvelle (les 2 « imported but unused » preexistants
+  moteur.py :974 json / :1303 torch, cf. E3/E5/E7) ; pytest 200
+  passed. ui.py : 1519 -> 1069 lignes (critere final de l'etape 8 :
+  < 800, atteinte en 8f). Pas de point NON VERIFIE (deplacement
+  verbatim, aucun comportement modifie).

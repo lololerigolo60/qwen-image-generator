@@ -949,6 +949,7 @@ def test_parcourir_fichier_inscrit_le_fichier_choisi(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
     import ui
+    import ui_parametres
 
     choix = {"fichier": ""}
     vus = {}
@@ -957,7 +958,7 @@ def test_parcourir_fichier_inscrit_le_fichier_choisi(monkeypatch, tmp_path):
         vus.update(kw)
         return choix["fichier"]
 
-    monkeypatch.setattr(ui.filedialog, "askopenfilename",
+    monkeypatch.setattr(ui_parametres.filedialog, "askopenfilename",
                         _faux_askopenfilename)
     saves = []
     app = SimpleNamespace(_sauver_config=lambda: saves.append(1))
