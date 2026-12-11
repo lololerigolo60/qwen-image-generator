@@ -700,7 +700,7 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   pour un seul usage -- cout si faux : le commentaire annonce une fonctionnalite absente, a
   supprimer ou a honorer des qu'un preset aura besoin de cles hors `_CLES_PRESET`.
 
-## Plan chronologique : BLOC A, etapes 1-3 (2026-12-11)
+## Plan chronologique : BLOC A, etapes 1-4 (2026-12-11)
 
 - E1 (2026-12-11) : etape 1 (depot git) realisee par reconciliation, pas un `git init`
   frais : le dossier etait deja pousse sur GitHub
@@ -743,3 +743,13 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   la gate (qui n'interdit que les redefinitions) est verte. Imports locaux dans des fonctions,
   hors perimetre des etapes 1-3, laisses tels quels (regle chirurgicale de CLAUDE.md :
   signaler, ne pas supprimer) ; a nettoyer dans une etape dediee le cas echeant.
+- E4 (2026-12-11) : etape 4 (relancer l'appli, vider `erreurs.log`, generer une image
+  1024) realisee par l'utilisateur -- frontiere manuelle (appli GUI + vraie generation
+  GPU), pas faisable en tete. Resultat VERIFIE cote fichiers : `erreurs.log` = 0 octet
+  (baseline d'erreurs propre), et une image generee le 2026-12-11 a 18:14
+  (`sortie_images/2026-12-11_308830503_Ultra-real.png` + .json + vignette + `index.jsonl`
+  a jour) ; aucune erreur. Donc rien a garder comme nouvelle reference. C'est la SEULE
+  vraie generation du plan (exception « avant toute modification » de BLOC A ; la regle
+  permanente n.1 interdit la generation pendant le dev). Aucun .py touche : la gate code
+  reste celle de E3 (165 passed). Pas de point NON VERIFIE (c'est la generation reelle
+  qui a verifie l'appli, pas l'inverse).
