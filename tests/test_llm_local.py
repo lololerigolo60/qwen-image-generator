@@ -430,6 +430,71 @@ def test_decrire_image_aucun_modele_vision_erreur(tmp_path):
             llm_local.decrire_image(_faux_png(tmp_path), url=s.url, timeout=5)
 
 
+# ---------------------------------------- etape 21 : « Noter » (juge vision)
+
+def test_systeme_note_exige_json():
+    """Etape 21 : le systeme de notation exige un JSON STRICT (score +
+    remarques) ; pas _REGLE_SORTIE (qui, lui, interdit le JSON)."""
+    import llm_local
+
+    assert len(llm_local.SYSTEME_NOTE) > 50
+    assert "json" in llm_local.SYSTEME_NOTE.lower()
+    assert "score" in llm_local.SYSTEME_NOTE.lower()
+
+
+def _routes_note(content):
+    return {"/api/tags": _ROUTES_VISION["/api/tags"],
+            "/api/chat": (200, {"message": {"content": content}})}
+
+
+def test_noter_image_retourne_score_et_remarques(tmp_path):
+    """JSON strict renvoye : {score, remarques} ; le prompt et l'image
+    (base64) voyagent dans le message user, modele vision electionne."""
+    import llm_local
+
+    reponse = json.dumps({"score": 7, "remarques": "belle lumiere"})
+    with _Serveur(_routes_note(reponse)) as s:
+        r = llm_local.noter_image(_faux_png(tmp_path), "un chat",
+                                  url=s.url, timeout=5)
+    assert r == {"score": 7, "remarques": "belle lumiere"}
+    corps = s.corps_recus[0]
+    assert corps["model"] == "vision-petit"
+    assert "un chat" in corps["messages"][1]["content"]
+    assert corps["messages"][1]["images"]
+
+
+def test_noter_image_tolere_derives_de_format(tmp_path):
+    """Derives courantes d'un LLM : clotures de code, texte autour de
+    l'objet, score en chaine ("8/10"), remarques absentes."""
+    import llm_local
+
+    derives = [
+        ('```json\n{"score": 8, "remarques": "ok"}\n```',
+         {"score": 8, "remarques": "ok"}),
+        ('Voici ma note: {"score": 9.5, "remarques": "x"} Merci.',
+         {"score": 9.5, "remarques": "x"}),
+        ('{"score": "8/10"}', {"score": 8, "remarques": ""}),
+    ]
+    for brut, attendu in derives:
+        with _Serveur(_routes_note(brut)) as s:
+            r = llm_local.noter_image(_faux_png(tmp_path), "p",
+                                      url=s.url, timeout=5)
+        assert r == attendu, brut
+
+
+def test_noter_image_json_irrecuperable_erreur(tmp_path):
+    """Reponse sans objet JSON recuperable, ou score non numerique :
+    LlmError (jamais un score invente)."""
+    import llm_local
+
+    for brut in ("aucun json ici",
+                 '{"score": "beaucoup", "remarques": "x"}'):
+        with _Serveur(_routes_note(brut)) as s:
+            with pytest.raises(llm_local.LlmError):
+                llm_local.noter_image(_faux_png(tmp_path), "p",
+                                      url=s.url, timeout=5)
+
+
 # ------------------------------------------------------------ liberer_memoire
 
 def test_liberer_memoire_decharge_chaque_modele_charge():

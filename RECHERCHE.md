@@ -1101,3 +1101,41 @@ erreur claire si aucun serveur.
   jamais dans la gate complète (229 passed clean). Même famille que le
   flake timeout de l'étape 19. La gate reste l'arbitre ; ne pas chercher
   de régression côté étape 20 (aucun Tk dans ces tests).
+
+## §20 — Étape 21 : « Noter » (juge vision, JSON strict) (11/12/2026)
+
+Aucune nouvelle API : le juge passe par `/api/chat` + `images` base64
+(déjà vérifié en live §18) et par la sélection mécanique du modèle
+vision (`_modeles_vision`, §19, champ `size` vérifié en live).
+
+### Rulings (implémentés, tests RED→GREEN)
+- `noter_image(image, prompt, url=None, timeout=DELAI_CHAT,
+  annulation=None)` : signature du plan + arguments optionnels dans le
+  sillage de `decrire_image`. Renvoie `{"score": nombre, "remarques": texte}`.
+- `SYSTEME_NOTE` autonome : exige du JSON STRICT
+  `{"score": <0-10>, "remarques": "<texte>"}`. PAS `_REGLE_SORTIE` :
+  cette règle (interdiction du JSON) contredirait le contrat de l'étape 21.
+- Parsing tolérant aux dérives (`_parser_note`) : premier `{` au dernier
+  `}` (clôtures de code, texte autour), `json.loads` du sous-objet, score
+  forcé en `float` (chaîne « 8/10 » → 8, « 8 » → 8.0), remarques absente →
+  `""`. Aucun objet JSON récupérable ou score non numérique → LlmError
+  (jamais un score inventé).
+- Modèle juge = le plus petit modèle « vision » (même sélection que
+  l'étape 20) ; l'image part en base64 brut dans le message user.
+- La VRAM n'est pas déchargée par `noter_image` : l'appelant le fait
+  (étape 22 promet `_liberer_vram_llm`) — même division que l'étape 20
+  où c'est le thread UI qui décharge dans son `finally`.
+- Pas d'UI à l'étape 21 (le plan ne la demande pas ; le bouton « Décrire »
+  de l'étape 20 reste la seule entrée vision pour l'utilisateur). La
+  consommation arrive à l'étape 22 (« meilleur de N »).
+
+### Test
+- 4 tests doubles `_Serveur` (tests/test_llm_local.py) = 233 passed
+  (229 + 4). Gate : py_compile 0, pyflakes (2 avis préexistants
+  moteur.py), pytest 233.
+
+### Non vérifié
+- La qualité réelle du juge (aucun appel vision réel rejoué : un vrai
+  modèle rechargerait plusieurs Go ; la forme d'API est prouvée §18).
+- Le comportement d'autres modèles de notation (seul le contrat JSON est
+  garanti, pas la pertinence des scores).

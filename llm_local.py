@@ -311,3 +311,64 @@ def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None):
     return discuter(url, modele, SYSTEME_DESCRIPTION, "Describe this image.",
                     timeout=timeout, annulation=annulation,
                     images=[base64.b64encode(brut).decode("ascii")])
+
+
+# ------------------------------------------ etape 21 : « Noter » (juge vision)
+
+# PAS _REGLE_SORTIE ici : ce juge-ci DOIT répondre en JSON (interdit par
+# la règle de sortie des autres prompts système).
+SYSTEME_NOTE = (
+    "The user gives you ONE image (base64, in the \"images\" field) and the "
+    "text prompt used to generate it. Judge how faithfully the image matches "
+    "that prompt and how good it looks. Reply with STRICT JSON ONLY — no "
+    "code fences, no markdown, no text before or after:\n"
+    '{"score": <number from 0 to 10>, "remarques": "<short text>"}')
+
+
+def _lire_base64(image):
+    """Contenu d'un fichier image en base64 brut ; LlmError si illisible."""
+    try:
+        with open(image, "rb") as f:
+            brut = f.read()
+    except OSError as exc:
+        raise LlmError(f"Image illisible ({image}) : {exc}.") from exc
+    return base64.b64encode(brut).decode("ascii")
+
+
+def _parser_note(texte):
+    """Le juge répond en JSON strict ; tolérance aux dérives de format
+    courantes : clotures de code, texte autour de l'objet (premier « { »
+    au dernier « } »), score en chaine (« 8/10 »), remarques absentes.
+    LlmError si aucun objet JSON recuperable ou score non numerique."""
+    debut, fin = texte.find("{"), texte.rfind("}")
+    if debut == -1 or fin <= debut:
+        raise LlmError(f"Réponse du juge sans JSON : {texte[:80]!r}.")
+    try:
+        donnees = json.loads(texte[debut:fin + 1])
+    except ValueError as exc:
+        raise LlmError(f"JSON du juge illisible : {texte[:80]!r}.") from exc
+    brut_score = donnees.get("score")
+    score = brut_score.partition("/")[0].strip() if \
+        isinstance(brut_score, str) else brut_score
+    try:
+        score = float(score)
+    except (TypeError, ValueError):
+        raise LlmError(f"Score du juge absent ou non numerique : "
+                       f"{brut_score!r}.") from None
+    return {"score": score, "remarques": str(donnees.get("remarques") or "")}
+
+
+def noter_image(image, prompt, url=None, timeout=DELAI_CHAT, annulation=None):
+    """Etape 21 : note une image générée avec le prompt qui l'a produite :
+    {"score": nombre, "remarques": texte}. Le juge est un modèle vision
+    local choisi mécaniquement (_modeles_vision, comme l'étape 20) ; la
+    réponse est exigée en JSON strict mais le parsing tolère les dérives
+    de format (RECHERCHE section 20). `url` non fournie : resoudre_serveur.
+    La VRAM n'est pas déchargée ici (l'appelant le fait, étape 22)."""
+    if url is None:
+        url = resoudre_serveur()
+    modele = _modeles_vision(url)[0]["name"]
+    texte = discuter(url, modele, SYSTEME_NOTE, f"Prompt: {prompt}",
+                     timeout=timeout, annulation=annulation,
+                     images=[_lire_base64(image)])
+    return _parser_note(texte)
