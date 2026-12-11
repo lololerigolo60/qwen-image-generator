@@ -1,6 +1,8 @@
 # Tests de la lecture/ecriture de config.json (T0.1, PLAN_AGENT.md §2 D1/D2).
 import json
 
+import pytest
+
 import configuration
 
 
@@ -233,3 +235,27 @@ def test_cles_t41_transparence():
     assert configuration.valider({"fond_transparent": True})["fond_transparent"] is True
     assert configuration.valider({"fond_transparent": 1})["fond_transparent"] is False
     assert configuration.valider({"exporter_masque_alpha": None})["exporter_masque_alpha"] is False
+
+
+# ------------------------- Étape 6 : cohérence de toutes les clés
+
+@pytest.mark.parametrize("cle", sorted(configuration.DEFAUTS))
+def test_cohesion_defaut_validateur_aller_retour(cle, tmp_path):
+    """Étape 6 du plan chronologique : chaque clé de configuration.py a un
+    défaut, un validateur, et survit à un aller-retour config.json.
+
+    Paramétré sur TOUTES les clés de DEFAUTS : les tests au-dessus ne
+    couvrent que des clés historiques (8 clés n'avaient aucun test
+    d'aller-retour). Une clé ajoutée à DEFAUTS sans validation correcte
+    fait échouer ce test tant qu'elle n'est pas gérée.
+    """
+    # 1. Défaut : la clé absente de la config reçoit sa valeur par défaut.
+    valide = configuration.valider({})
+    assert valide[cle] == configuration.DEFAUTS[cle]
+    # 2. Validateur : None est de mauvais type pour tous les types utilisés
+    #    (str, int, float, bool, list) -> la clé doit retomber sur son défaut.
+    assert configuration.valider({cle: None})[cle] == configuration.DEFAUTS[cle]
+    # 3. Aller-retour : la valeur validée survit à sauver -> charger.
+    chemin = str(tmp_path / "config.json")
+    configuration.sauver(valide, chemin)
+    assert configuration.charger(chemin)[cle] == configuration.DEFAUTS[cle]

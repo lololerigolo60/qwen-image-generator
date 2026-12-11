@@ -772,3 +772,18 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   Gate : py_compile OK ; pyflakes aucune « redefinition of unused » (les 2 « imported but
   unused » preexistants moteur.py:974 json / :1303 torch sont inchanges, cf. E3) ; pytest
   167 passed (165 + 2 nouveaux). Pas de point NON VERIFIE (test statique pur).
+- E6 (2026-12-11) : etape 6 (test de coherence des reglages) -- `tests/test_configuration.py`
+  enrichi d'un test parametre (`import pytest` + `@pytest.mark.parametrize`) sur TOUTES
+  les cles de DEFAUTS (31 cles). Trois assertions uniformes par cle : (1) le defaut est
+  applique quand la cle est absente (valider({})), (2) un validateur traite la cle -- None,
+  mauvais type pour tous les types utilises (str, int, float, bool, list), retombe sur le
+  defaut, (3) la valeur validee survit a un aller-retour sauver -> charger (tmp_path, jamais
+  le vrai config.json). Choix non evidents : ajout dans test_configuration.py (pas de nouveau
+  fichier) ; les tests existants ne couvraient que des cles historiques -- 8 cles
+  (seed_par_image, lora_modeles, lora_force, liberer_inactif_min, encodeur_fp8_natif,
+  vram_max, fond_transparent, exporter_masque_alpha) n'avaient aucun test d'aller-retour,
+  desormais couvertes. Largeur/hauteur (cles derivees par _finaliser, pas des reglages
+  utilisateur) volontairement hors test. Gate : py_compile OK ; pyflakes aucune
+  « redefinition of unused » (les 2 « imported but unused » preexistants moteur.py:974 json /
+  :1303 torch sont inchanges, cf. E3/E5) ; pytest 198 passed (167 + 31 cas parametres).
+  Pas de point NON VERIFIE (test statique pur).
