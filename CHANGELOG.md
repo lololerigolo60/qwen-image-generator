@@ -884,3 +884,49 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   2234 -> 1924 lignes (critere final de l'etape 8 : < 800, atteinte en
   8f). Pas de point NON VERIFIE (deplacement verbatim, aucun
   comportement modifie).
+
+- E8d (2026-12-11) : etape 8d -- galerie, historique et apercu extraits
+  dans ui_galerie.py (GalerieMixin), comportement inchange. Deplacement
+  verbatim, zero reecriture : le chunk « colonne droite : apercu +
+  galerie + historique » (50 lignes de _construire_interface) devient
+  _construire_zone_galerie(self), appelee par _construire_interface (pas
+  d'argument parent : le chunk construisait deja contre self) ; la region
+  complete du bandeau « sauvegarde + apercu + historique » (310 lignes :
+  _sauver_images, _terminer_generation, _changer_fond_apercu,
+  _afficher_apercu, banniere T1.3 galerie avec ses 8 methodes, banniere
+  T1.2 avec _charger_reglages_image / _appliquer_meta /
+  _action_historique) part d'un bloc dans la classe. Decision
+  documentee : _sauver_images et _terminer_generation suivent la region
+  meme s'ils concernent la generation -- la region est contigue et les
+  tests les appellent sans liaison (ui.Application._sauver_images(None,
+  ...) dans test_ui.py et test_moteur.py), corps sans attribut ; les
+  appelants restants (_thread_grille, handlers d'apercu,
+  _recharger_fichier, boutons du chunk) se resolvent via la MRO a
+  l'execution. Les helpers module _LOT_GALERIE + _lot_suivant et _entier
+  + _reglages_depuis_meta suivent leurs uniques appelants (dans le code
+  deplace) ; _lot_suivant, _LOT_GALERIE et _reglages_depuis_meta sont
+  reexportes par ui.py (import + __all__ complet, cf. 8a) pour les
+  tests ui.* ; _entier non reexporte (zero reference externe, verifie
+  par grep). Orphelins retires de ui.py : « import json », PngInfo et
+  Menu tkinter (seuls usages dans le code deplace, verifie par grep) ;
+  datetime, Image, historique, configuration, os, filedialog et
+  messagebox restent utilises par le code restant. Code mort mentionne
+  sans etre supprime (regle « mentionner, ne pas supprimer ») :
+  _TAILLE_APERCU (ui.py) n'a zero reference dans le depot (l'apercu
+  passe par winfo, miniatures 112x112 fixes) ; preexistant a 8d.
+  Extraction programmee (ancres de contenu + assertions), verification
+  verbatim contre git show HEAD:ui.py en DEUX fenetres (adaptee a un
+  deplace en zones distinctes) : W1 = blocs lot + entier +
+  reglages_depuis_meta (43 lignes non vides), W2 = chunk + region (335
+  lignes non vides), chacune presente comme occurrence contigue unique
+  et inchangee dans ui_galerie.py. Auto-controle pyflakes :
+  « _favori_choisi » avait ete omis par erreur de la __all__ reecrite,
+  restaure avant le gate final. Aucun test modifie : les appels sans
+  liaison restent valides via la MRO, le test de construction reelle
+  (test_pages_onglets...) passe toujours car le chunk est toujours
+  appele par _construire_interface. Gate : py_compile OK ; pyflakes
+  sans « redefinition of unused » nouvelle (les 2 « imported but
+  unused » preexistants moteur.py :974 json / :1303 torch, cf.
+  E3/E5/E7) ; pytest 200 passed. ui.py : 1924 -> 1519 lignes
+  (critere final de l'etape 8 : < 800, atteinte en 8f). Pas de point
+  NON VERIFIE (deplacement verbatim, aucun comportement modifie).
