@@ -316,6 +316,12 @@ class Application(GenerationMixin, ParametresMixin, GalerieMixin, FileMixin, Pro
                 reste = self._estimation_totale_s * (1 - etape / total)
                 texte_etape += f" — reste ~{self._duree_humaine(reste)}"
             self.libelle_generation.configure(text=texte_etape)
+        elif genre == "apercu_etape":
+            # Etape 13 : vignette de l'apercu intermediaire pendant la
+            # generation ; le drapeau n'est libere qu'APRES affichage (un
+            # apercu en attente fait sauter les suivants, jamais empiles).
+            self._afficher_apercu_etape(element[1])
+            self._apercu_occupe = False
         elif genre == "fin":
             self._terminer_generation(*element[1:])
         elif genre == "annule":

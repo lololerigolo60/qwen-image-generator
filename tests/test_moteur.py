@@ -1160,3 +1160,50 @@ def test_avertissement_vram(monkeypatch):
     # Memes reglages, 1024x1024 : dans le budget -> pas d'alerte.
     assert moteur.avertissement_vram(
         dict(r, largeur=1024, hauteur=1024)) is None
+
+
+# --------------------------------------- Etape 13 : apercu intermediaire
+
+def test_apercu_etape_tous_n_pas_et_heun():
+    """« Tous les N pas » : un apercu par frontiere logique (logique =
+    i * steps // total), jamais a la logique 0 (bruit pur), deduplique sous
+    Heun (2N-1 iterations pour N steps), et inoffensif quand N = 0."""
+    from types import SimpleNamespace
+    from PIL import Image
+
+    recu = []
+    m = moteur.Moteur({})
+    pipe = FakePipeline()
+    # postprocess reelle -> PIL : le moteur appelle img.thumbnail() dessus.
+    pipe.image_processor = SimpleNamespace(
+        postprocess=lambda image, output_type: [Image.new("RGB", (32, 32))])
+    m._pipe = pipe
+    # Latents paquets (B, L, C) : L = h*w avec h = w = 2*(64//32) = 4,
+    # C = z_dim (broadcast de latents_mean/std dans _decoder_latents).
+    latents = torch.zeros(1, 16, 16)
+
+    # Euler : FauxScheduler n'a pas d'attribut timesteps -> total = steps.
+    cb = m._callback_pas(10, None, None, on_apercu=recu.append,
+                         apercu_n=5, hauteur=64, largeur=64)
+    for i in range(10):
+        cb(pipe, i, 0, {"latents": latents})
+    assert len(recu) == 1  # seule la logique 5 declenche (0 = bruit pur)
+    assert recu[0].size == (32, 32)  # thumbnail ne grossit jamais
+
+    # Heun : 2N-1 = 19 iterations pour N = 10 ; la logique 5 est atteinte
+    # aux i = 10 et 11 -> la dedup ne doit envoyer qu'un seul apercu.
+    recu2 = []
+    pipe.scheduler.timesteps = [0] * 19  # attribut d'instance sur FauxScheduler
+    cb2 = m._callback_pas(10, None, None, on_apercu=recu2.append,
+                          apercu_n=5, hauteur=64, largeur=64)
+    for i in range(19):
+        cb2(pipe, i, 0, {"latents": latents})
+    assert len(recu2) == 1
+
+    # Off (N = 0) : aucun apercu, meme avec des latents presents.
+    recu3 = []
+    cb3 = m._callback_pas(10, None, None, on_apercu=recu3.append,
+                          apercu_n=0, hauteur=64, largeur=64)
+    for i in range(10):
+        cb3(pipe, i, 0, {"latents": latents})
+    assert recu3 == []

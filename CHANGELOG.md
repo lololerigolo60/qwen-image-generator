@@ -1118,3 +1118,25 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   avertissement avec faux CUDA) vus ROUGE puis VERT ; gate : 205 passed.
   NON VERIFIE : K_PAR_MPX est un calibrage par exces, pas une mesure - a
   reetalonner apres des generations reelles (torch.cuda.max_memory_allocated).
+
+- E13 (2026-12-11) : apercu intermediere pendant la generation (etape 13).
+  Nouveau reglage "apercu_tous_n_pas" (defaut 5, 0 = off, slider UI 0-20,
+  validation 0-50 ; aller-retour couvert par le test de cohesion parametre
+  sur DEFAUTS). Dans _callback_pas (moteur.py), a chaque frontiere logique
+  (logique = i * steps // total : mapping correct sous Heun, ou le
+  scheduler fait 2N-1 iterations pour N steps ; dedup via un etat de
+  fermeture pour ne jamais double-envoyer la meme frontiere), les latents
+  de la premiere image du lot sont decodes via _decoder_latents, reductions
+  en vignette 256 px (thumbnail) et envoyes a la file UI sous
+  ("apercu_etape", image) ; la logique 0 (bruit pur) est sautee et toute
+  exception est avallee (l'apercu ne casse jamais la generation). Cote UI :
+  canal "apercu_etape" -> nouveau label sous la barre de progression ;
+  drapeau _apercu_occupe non bloquant (le thread de generation le pose
+  avant file.put, le thread Tk le leve apres affichage : un apercu en
+  attente fait sauter les suivants) ; label vide et drapeau remis a zero a
+  chaque lancement. Grille et file de travaux non cablees (coherent avec
+  RECHERCHE §11.3). Tests vus ROUGE puis VERT (bornage config ; apercu
+  Euler / Heun / off sur le moteur) ; gate : 208 passed. Documentation :
+  RECHERCHE.md §12. NON VERIFIE : l'effet visuel reel (latence du
+  decodage VAE pendant le denbruitage, lisibilite de la vignette)
+  necessite une generation reelle sur GPU.

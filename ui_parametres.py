@@ -272,6 +272,7 @@ class ParametresMixin:
         r["steps"] = int(float(self.curseur_steps.get()))
         r["cfg"] = float(self.curseur_cfg.get())
         r["nombre_images"] = int(float(self.curseur_nb.get()))
+        r["apercu_tous_n_pas"] = int(float(self.curseur_apercu.get()))  # Et.13
         if self.case_seed_aleatoire.get():
             r["seed"] = -1
         else:
@@ -399,6 +400,10 @@ class ParametresMixin:
         self.libelle_cfg.configure(text=str(r["cfg"]))
         self.curseur_nb.set(r["nombre_images"])
         self.libelle_nb.configure(text=str(r["nombre_images"]))
+        # Etape 13 : apercu intermediaire (slider .set ne declenche pas la
+        # commande -> le libelle est sincronise a la main, comme au-dessus).
+        self.curseur_apercu.set(r.get("apercu_tous_n_pas", 5))
+        self.libelle_apercu.configure(text=str(r.get("apercu_tous_n_pas", 5)))
         self.case_seed_aleatoire.set(r["seed"] == -1)
         self.champ_seed.delete(0, "end")
         if r["seed"] != -1:

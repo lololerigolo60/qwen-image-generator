@@ -42,6 +42,7 @@ DEFAUTS: dict = {
     "seed": -1,
     "seed_par_image": False,  # T2.3 : True -> une graine distincte par image
     "nombre_images": 1,
+    "apercu_tous_n_pas": 5,  # Etape 13 : apercu pendant la generation (0 = off)
     "offload": "cpu",
     "vram_tiling": True,
     "scheduler": "euler",   # "euler" | "beta" (sigmas beta, anti-stries) |
@@ -178,6 +179,10 @@ def valider(reglages: dict) -> dict:
     r["liberer_inactif_min"] = (int(min(240, max(0, v))) if isinstance(v, int)
                                 and not isinstance(v, bool)
                                 else DEFAUTS["liberer_inactif_min"])
+    v = reglages.get("apercu_tous_n_pas")  # Etape 13 : 0 = off, 1-50 pas
+    r["apercu_tous_n_pas"] = (int(min(50, max(0, v))) if isinstance(v, int)
+                              and not isinstance(v, bool)
+                              else DEFAUTS["apercu_tous_n_pas"])
     v = reglages.get("vram_max")
     r["vram_max"] = (float(min(1.0, max(0.5, v)))
                      if isinstance(v, (int, float)) and not isinstance(v, bool)

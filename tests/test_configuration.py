@@ -259,3 +259,18 @@ def test_cohesion_defaut_validateur_aller_retour(cle, tmp_path):
     chemin = str(tmp_path / "config.json")
     configuration.sauver(valide, chemin)
     assert configuration.charger(chemin)[cle] == configuration.DEFAUTS[cle]
+
+
+# ------------------------- Étape 13 : aperçu intermédiaire
+
+def test_valider_apercu_tous_n_pas_borne_et_defaut():
+    """Réglage « tous les N pas » : entier 0-50 (0 = off), défaut 5 ;
+    toute autre valeur retombe sur le défaut (règle permanente : nouvelle
+    clé = défaut + validation de type ; l'aller-retour est couvert par
+    test_cohesion_defaut_validateur_aller_retour, paramétré sur DEFAUTS)."""
+    assert configuration.valider({})["apercu_tous_n_pas"] == 5
+    assert configuration.valider({"apercu_tous_n_pas": 0})["apercu_tous_n_pas"] == 0
+    assert configuration.valider({"apercu_tous_n_pas": -3})["apercu_tous_n_pas"] == 0
+    assert configuration.valider({"apercu_tous_n_pas": 999})["apercu_tous_n_pas"] == 50
+    assert configuration.valider({"apercu_tous_n_pas": True})["apercu_tous_n_pas"] == 5
+    assert configuration.valider({"apercu_tous_n_pas": "sept"})["apercu_tous_n_pas"] == 5

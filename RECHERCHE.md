@@ -721,3 +721,71 @@ thread. La grille (`valider()`) n'est pas câblée : l'étape 12 est muette à
 cet endroit ; le même appel `moteur.avertissement_vram` suffirait si besoin.
 Sans CUDA (tests, machine sans GPU) : pas d'alerte, la génération suit son
 cours (le moteur lève ErreurCUDA plus loin le cas échéant).
+
+---
+
+## §12 Étape 13 : aperçu intermédiaire (« tous les N pas »)
+
+### 12.1 Faits vérifiés
+
+- Le callback diffusers `callback_on_step_end(pipe, i, t, kwargs)` reçoit
+  dans `kwargs` (nommé `step_tensors_dict` côté moteur) les tenseurs
+  déclarés dans `_callback_tensor_inputs` du pipeline installé ; le pipeline
+  QwenImage21 (diffusers 0.43.0, cf. §7.2) y place `"latents"` : les
+  latents paquetés (B, L, C) de l'étape courante. Le double `FakePipeline`
+  des tests passe `{}` : le bloc d'aperçu exige `"latents" in
+  step_tensors_dict`, donc aucun changement de conftest n'a été nécessaire.
+- Heun (ordre 2) visite chaque sigmas deux fois : 2N-1 itérations du
+  scheduler pour N steps (fait déjà noté dans le commentaire de
+  `_callback_pas`, réutilisé pour la progression à l'étape 8). Le callback
+  est appelé UNE fois par itération, pas par step logique.
+- `_decoder_latents` n'a besoin que de `height`/`width` dans `kw` et de
+  latents avec L = h×w, C = z_dim (dénormalisation) : il fonctionne hors
+  d'un appel pipeline complet (le test de l'étape 13 l'appelle directement
+  avec des latents nuls et un postprocess patched).
+
+### 12.2 Mapping « logique »
+
+`logique = min(i * steps // total, steps - 1)`, `total` = itérations réelles
+du scheduler (fallback `steps` si le scheduler n'est pas joignable) :
+
+- Euler : total = steps → logique = i ; les frontières N, 2N, ... tombent
+  pile sur les itérations correspondantes.
+- Heun : total = 2N-1 → logique ≈ i/2 ; la frontière N est atteinte sur
+  DEUX itérations consécutives (N=10 : i=10 et i=10+1 donnent toutes deux
+  5 par `i * 10 // 19`). La dédup via `etats["dernier"]` (état de la
+  fermeture, donc REINITIALISE par appel pipeline : par image, y compris en
+  mode seed_par_image) ne laisse passer qu'UN aperçu par frontière.
+- `logique > 0` : la logique 0 est le bruit pur, sans intérêt visuel.
+- Plafond `steps - 1` : un aperçu final n'existe que si
+  `(steps - 1) % N == 0` ; assumé (le pas final n'apporte rien que la
+  dernière frontière multiple n'ait déjà montré).
+
+### 12.3 Rulings
+
+- **Décodage synchrone dans le callback** (pas de thread d'aperçu) : un
+  décodage VAE concurrent se battrait avec les hooks accelerate (offload
+  « cpu »/« sequentiel ») pendant le forward du transformer (§7.2 n°5/n°7
+  avaient déjà choisi le décodage synchrone pour la même raison). Coût :
+  la latence d'un décodage VAE tous les N pas, sur la première image
+  uniquement.
+- **Non bloquant côté UI** : drapeau `_apercu_occupe` — le thread de
+  génération le pose avant `file.put` (jamais bloqué) et le thread Tk le
+  lève APRÈS affichage. C'est exactement le « sauter si le précédent n'est
+  pas fini » du plan. Pas d'init dans `__init__` (getattr paresseux) ;
+  remise à False + label vidé au démarrage de chaque génération.
+- **Première image du lot uniquement** (`latents[:1]`) et vignette 256 px
+  (`img.thumbnail((256, 256))`, ne grossit jamais) : l'aperçu suit la
+  formation de l'image, il ne sert pas à l'évaluation.
+- **Toute exception avalée** : l'aperçu ne casse jamais la génération
+  (même contrat que la progression, `try/except Exception: pass`).
+- **Clé `apercu_tous_n_pas`** : défaut 5, validation entier 0-50 (0 = off,
+  bool/autre type → défaut), slider UI borné 0-20 (plus strict que la
+  validation, comme `liberer_inactif_min`). Règle permanente couverte par
+  le test de cohésion paramétré sur DEFAUTS + test de bornage explicite.
+- **Grille et file de travaux non câblées** : `_thread_grille`
+  (ui_generation.py) et le worker de `file_travaux` (ui_file.py) appellent
+  `moteur.generer` sans `on_apercu` → aperçu éteint sur ces chemins
+  (paramètres par défaut `None`/`0`). Cohérent avec §11.3 (l'alerte VRAM
+  est également réservée au bouton principal) ; le même câblage suffirait
+  si un jour on le veut.

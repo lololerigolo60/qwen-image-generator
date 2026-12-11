@@ -87,6 +87,11 @@ class GenerationMixin:
         self.curseur_nb, self.libelle_nb = ligne_plage("Nombre d'images", 1, 8)
         self.curseur_nb.configure(command=lambda v: self._valeur_curseur(
             self.libelle_nb, int(float(v)), self._sauver_config))
+        # Etape 13 : apercu intermediaire pendant la generation (0 = off).
+        self.curseur_apercu, self.libelle_apercu = ligne_plage(
+            "Aperçu pendant la génération (tous les N pas, 0 = off)", 0, 20)
+        self.curseur_apercu.configure(command=lambda v: self._valeur_curseur(
+            self.libelle_apercu, int(float(v)), self._sauver_config))
 
         # Seed : case « aléatoire » (seed = -1) + champ numérique.
         ligne_seed = ctk.CTkFrame(s, fg_color="transparent")
@@ -202,6 +207,9 @@ class GenerationMixin:
         self.libelle_generation = ctk.CTkLabel(s, text="en attente", anchor="w",
                                                font=ctk.CTkFont(size=11))
         self.libelle_generation.pack(fill="x", padx=8)
+        # Etape 13 : vignette de l'apercu intermediaire (pendant la generation).
+        self.label_apercu_etape = ctk.CTkLabel(s, text="")
+        self.label_apercu_etape.pack(fill="x", padx=8)
 
         # --- Boutons -------------------------------------------------------
         grilles = ctk.CTkFrame(s, fg_color="transparent")
@@ -494,6 +502,8 @@ class GenerationMixin:
         configuration.sauver(self._reglages)
         self.barre_generation.set(0)
         self.libelle_generation.configure(text="chargement du modèle…")
+        self.label_apercu_etape.configure(image="", text="")  # Etape 13
+        self._apercu_occupe = False  # Etape 13 : nouvel apercu attendu
         self._occupe = True
         self._evenement_annule.clear()
         self._etat_boutons(True)
@@ -581,12 +591,32 @@ class GenerationMixin:
                 shift=r.get("shift", 0.0),
                 seed_par_image=bool(r.get("seed_par_image", False)),
                 fond_transparent=bool(r.get("fond_transparent", False)),
+                # Etape 13 : apercu intermediaire (0 = off) ; le drapeau
+                # _apercu_occupe evite d'empiler les apercus non affiches.
+                on_apercu=self._envoyer_apercu,
+                apercu_n=int(r.get("apercu_tous_n_pas", 5)),
             )
             chemins = self._sauver_images(resultat, r)
             self.file.put(("fin", resultat.images, chemins, r,
                            resultat.duree_s, resultat.seeds))
         except Exception as exc:  # exceptions moteur et inattendues, en file
             self.file.put(("erreur", exc))
+
+    def _envoyer_apercu(self, img):
+        """Etape 13 : thread de generation -> file UI. Non bloquant : si le
+        precedent apercu n'est pas encore affiche, celui-ci est saute (la
+        generation continue ; file.put ne bloque jamais)."""
+        if getattr(self, "_apercu_occupe", False):
+            return
+        self._apercu_occupe = True
+        self.file.put(("apercu_etape", img))
+
+    def _afficher_apercu_etape(self, image):
+        """Etape 13 : thread Tk : affiche la vignette pendant la generation.
+        La reference CTkImage est conservee (sans cela le GC détruirait
+        l'image affichee, cf. ui_galerie._afficher_apercu)."""
+        self._image_apercu_etape = ctk.CTkImage(image, size=image.size)
+        self.label_apercu_etape.configure(image=self._image_apercu_etape, text="")
 
     def _annuler(self):
         """Bouton : signale l'annulation au moteur et au thread en cours."""

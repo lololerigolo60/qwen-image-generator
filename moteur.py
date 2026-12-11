@@ -1600,7 +1600,7 @@ class Moteur:
     def _generer(self, prompt, prompt_negatif, largeur, hauteur, steps, cfg,
                 seed, nombre_images, on_progres=None, on_etape=None,
                 scheduler_nom="euler", shift=0.0, seed_par_image=False,
-                fond_transparent=False):
+                fond_transparent=False, on_apercu=None, apercu_n=0):
         if self._pipe is None:
             raise ModeleAbsentError("Le modèle n'est pas chargé (appelez charger()).")
         import torch
@@ -1663,6 +1663,7 @@ class Moteur:
                             None if on_progres is None
                             else (lambda i, n, k=k: on_progres(k * n + i, nombre * n)),
                             on_etape,
+                            on_apercu, int(apercu_n), int(hauteur), int(largeur),
                         ),
                     )
                     resultat = self._appeler_avec_repli(kw)
@@ -1682,7 +1683,8 @@ class Moteur:
 
         kwargs["generator"] = torch.Generator(device=device).manual_seed(seed_reelle)
         kwargs["callback_on_step_end"] = self._callback_pas(
-            int(steps), on_progres, on_etape
+            int(steps), on_progres, on_etape,
+            on_apercu, int(apercu_n), int(hauteur), int(largeur)
         )
         try:
             resultat = self._appeler_avec_repli(kwargs)
@@ -1700,29 +1702,56 @@ class Moteur:
             seed_demandee=seed_demandee,
         )
 
-    def _callback_pas(self, steps, on_progres, on_etape):
+    def _callback_pas(self, steps, on_progres, on_etape, on_apercu=None,
+                      apercu_n=0, hauteur=0, largeur=0):
         # Signature imposee par diffusers : callback_on_step_end(pipe, i, t, kwargs).
+        etats = {"dernier": -1}  # Etape 13 : dedup des apercus (Heun 2N-1).
         def _cb(pipe, i, t, step_tensors_dict=None):
             if self._annuler.is_set():
                 raise GenerationAnnulee("Génération annulée par l'utilisateur.")
+            # Total REEL = nombre d'iterations du scheduler, pas le
+            # nombre d'etapes demande : Heun (ordre 2) visite chaque
+            # sigmas deux fois (2N-1 timesteps pour N steps). Avec
+            # « steps », la barre atteignait 100 % a mi-parcours puis
+            # figeait pendant la 2e passe. Fallback « steps » si le
+            # scheduler n'est pas joignable (tests : pipe=None).
+            total = steps
+            try:
+                ts = getattr(getattr(pipe, "scheduler", None), "timesteps", None)
+                if ts is not None and len(ts) > 0:
+                    total = len(ts)
+            except Exception:
+                pass
             if on_progres:
                 try:
-                    # Total REEL = nombre d'iterations du scheduler, pas le
-                    # nombre d'etapes demande : Heun (ordre 2) visite chaque
-                    # sigmas deux fois (2N-1 timesteps pour N steps). Avec
-                    # « steps », la barre atteignait 100 % a mi-parcours puis
-                    # figeait pendant la 2e passe. Fallback « steps » si le
-                    # scheduler n'est pas joignable (tests : pipe=None).
-                    total = steps
-                    ts = getattr(getattr(pipe, "scheduler", None), "timesteps", None)
-                    if ts is not None and len(ts) > 0:
-                        total = len(ts)
                     on_progres(min(i + 1, total), total)
                 except Exception:
                     pass
             if on_etape:
                 try:
                     on_etape(i, t)
+                except Exception:
+                    pass
+            # Etape 13 : apercu intermediaire. « Logique » = pas reellement
+            # franchi (i * steps // total) : sous Heun deux iterations
+            # partagent la meme frontiere -> la dedup n'emet qu'un apercu
+            # par frontiere, et la logique 0 (bruit pur) est sautee.
+            # Decodage synchrone (RECHERCHE §7.2) : une seule image du lot,
+            # vignette 256 px ; toute erreur est avalée (l'apercu ne casse
+            # jamais la generation).
+            if (on_apercu and apercu_n > 0
+                    and isinstance(step_tensors_dict, dict)
+                    and "latents" in step_tensors_dict):
+                try:
+                    logique = min(i * steps // total, steps - 1)
+                    if (logique > 0 and logique % apercu_n == 0
+                            and logique != etats["dernier"]):
+                        etats["dernier"] = logique
+                        img = self._decoder_latents(
+                            step_tensors_dict["latents"][:1],
+                            {"height": hauteur, "width": largeur})[0]
+                        img.thumbnail((256, 256))
+                        on_apercu(img)
                 except Exception:
                     pass
             # Le pipeline fait callback_outputs.pop(...) : un dict est attendu.
