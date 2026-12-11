@@ -1139,3 +1139,65 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
   modèle rechargerait plusieurs Go ; la forme d'API est prouvée §18).
 - Le comportement d'autres modèles de notation (seul le contrat JSON est
   garanti, pas la pertinence des scores).
+
+## §21 — Étape 22 : « Meilleur de N » (11/12/2026)
+
+### Vérifié
+
+- Le marquage dans le `.json` latéral survit à `reconstruire()` : `lire_meta`
+  (historique.py:26) charge le JSON latéral en priorité et les clés
+  supplémentaires (« note ») traversent ; `_entree_depuis_png` (:247) place la
+  méta complète dans « reglages ». Contrairement aux champs index-only
+  (favori remis à False à la reconstruction), le marquage est donc durable.
+- `_liberer_vram_llm` existe déjà aux deux workers (ui_generation.py:575,
+  ui_file.py:302) : aucun mécanisme neuf pour séparer LLM et moteur ; le juge
+  tourne en séquentiel après la génération, dans le thread worker, et la VRAM
+  est déchargée en `finally` (motif du thread « Décrire », étape 20).
+- `ligne_plage(titre, mini, maxi)` (ui_generation.py:70-79) réutilisé pour le
+  curseur_k (0-8), câblage `_valeur_curseur` + `_sauver_config` identique à
+  curseur_nb.
+
+### Rulings
+
+- Ruling : N réutilise `nombre_images` ; UNE clé neuve « garder_k » (int,
+  0 = off, clamp (0,8)) suit la règle des nouvelles clés (DEFAUTS + valider +
+  aller-retour) ; k <= 0, n <= 1 ou k >= n -> aucun appel LLM.
+- Ruling : marquage = clé « note » dans le `.json` latéral
+  ({"score", "remarques", "gardee"}), fusionnée via `lire_meta` puis réécrite ;
+  source unique de vérité, aucun changement historique.py ; les entrées
+  « reglages » de l'index restent périmées jusqu'à la reconstruction — accepté.
+- Ruling : `_meilleur_de_n` tourne dans le thread worker APRÈS `_sauver_images`
+  et avant les puts ("fin" / "file_travail_fini") : génération puis notation en
+  séquentiel = LLM et moteur jamais en même temps ; la parenthèse du plan
+  `(_liberer_vram_llm)` = l'utilitaire existant déjà appelé en tête des deux
+  workers.
+- Ruling : serveur résolu UNE fois via `resoudre_serveur(r.get("llm_serveur"))`,
+  url passée à chaque `noter_image` (contrat étape 21 inchangé).
+- Ruling : échecs — LlmError en cours de notation -> statut « juge
+  indisponible », AUCUN marquage partiel, VRAM déchargée (finally) ; serveur
+  absent -> statut explicatif puis retour ; annulation -> retour silencieux ;
+  OSError d'écriture -> pass (images déjà sur disque). Sélection déterministe :
+  tri stable de range(n) par -score, égalités -> ordre de génération.
+- Ruling : câblés les DEUX chemins de génération normaux (_thread_generation
+  ui_generation.py, _thread_file ui_file.py:325) ; la grille (_thread_grille)
+  NON câblée — comparaison par cellule, le best-of-N par cellule ne colle pas à
+  la sémantique grille (le test manuel de l'étape 34 tranchera).
+- Ruling : `_estimer_travail` inchangé — temps de notation non estimé (minimal).
+
+### Test
+
+- RED : tests/test_meilleur_de_n.py (7) + 1 test configuration -> 9 failed /
+  45 passed (méthode et clé manquantes).
+- GREEN : 55 passed ciblés ; gate : py_compile 0, pyflakes (2 avis préexistants
+  moteur.py), 242 passed.
+- Doubles : monkeypatch llm_local (noter_image / resoudre_serveur /
+  liberer_memoire), faux PNG + sidecars ; aucun appel réseau réel (règle du
+  plan).
+
+### Non vérifié
+
+- Qualité du juge en génération réelle (forme d'API prouvée étapes 19-21,
+  aucun appel vision rejoué ici).
+- Comportement Tk du curseur_k au-delà de la construction (le test Application
+  réel construit le widget ; glissement réel couvert par le test manuel,
+  étape 34).

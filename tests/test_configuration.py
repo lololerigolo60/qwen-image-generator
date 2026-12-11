@@ -18,6 +18,7 @@ JEU_COMPLET = {
     "cfg": 7.5,
     "seed": 1234,
     "nombre_images": 2,
+    "garder_k": 2,
     "offload": "sequentiel",
     "vram_tiling": False,
     "scheduler": "beta",
@@ -51,6 +52,7 @@ def test_aller_retour_sauver_charger_conserve_tout(tmp_path):
     assert lu["encodeur_modele"] == ""  # vide = composant officiel, conserve
     assert lu["steps"] == 30
     assert lu["nombre_images"] == 2
+    assert lu["garder_k"] == 2  # etape 22 : meilleur de N
     assert (lu["largeur"], lu["hauteur"]) == (1024, 1024)
 
 
@@ -77,6 +79,16 @@ def test_charger_fichier_absent_vide_ou_corrompu_vaut_defauts(tmp_path):
     liste = tmp_path / "liste.json"
     liste.write_text("[1, 2]", encoding="utf-8")
     assert configuration.charger(str(liste)) == _defauts_finalises()
+
+
+def test_garder_k_defaut_zero_et_clamp():
+    """Etape 22 : cle « garder_k » (0 = off) — défaut + validation typée
+    (règle des nouvelles cles : DEFAUTS + valider + aller-retour)."""
+    assert configuration.DEFAUTS["garder_k"] == 0
+    assert configuration.valider({"garder_k": -3})["garder_k"] == 0
+    assert configuration.valider({"garder_k": 99})["garder_k"] == 8
+    assert configuration.valider({"garder_k": 4})["garder_k"] == 4
+    assert configuration.valider({"garder_k": True})["garder_k"] == 0  # bool rejeté
 
 
 def test_nom_fichier_sur_pour_windows():

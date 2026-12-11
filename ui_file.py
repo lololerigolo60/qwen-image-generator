@@ -322,7 +322,8 @@ class FileMixin:
                     seed_par_image=bool(r.get("seed_par_image", False)),
                     fond_transparent=bool(r.get("fond_transparent", False)),
                 )
-                self._sauver_images(resultat, r)
+                chemins = self._sauver_images(resultat, r)
+                self._meilleur_de_n(chemins, r)  # Etape 22 : meilleur de N
                 t["etat"] = "fait"
                 self.file.put(("file_apercu",
                                resultat.images[0] if resultat.images else None))

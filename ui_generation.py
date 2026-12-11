@@ -87,6 +87,11 @@ class GenerationMixin:
         self.curseur_nb, self.libelle_nb = ligne_plage("Nombre d'images", 1, 8)
         self.curseur_nb.configure(command=lambda v: self._valeur_curseur(
             self.libelle_nb, int(float(v)), self._sauver_config))
+        # Etape 22 : meilleur de N — garder les k mieux notees par le juge.
+        self.curseur_k, self.libelle_k = ligne_plage(
+            "Garder les k mieux notées (0 = off)", 0, 8)
+        self.curseur_k.configure(command=lambda v: self._valeur_curseur(
+            self.libelle_k, int(float(v)), self._sauver_config))
         # Etape 13 : apercu intermediaire pendant la generation (0 = off).
         self.curseur_apercu, self.libelle_apercu = ligne_plage(
             "Aperçu pendant la génération (tous les N pas, 0 = off)", 0, 20)
@@ -619,10 +624,64 @@ class GenerationMixin:
             # .json) ; les autres appelants (grille, file de travaux) n'en
             # ont pas et gardent le defaut None.
             chemins = self._sauver_images(resultat, r, images_ref)
+            self._meilleur_de_n(chemins, r)  # Etape 22 : meilleur de N
             self.file.put(("fin", resultat.images, chemins, r,
                            resultat.seeds))
         except Exception as exc:  # exceptions moteur et inattendues, en file
             self.file.put(("erreur", exc))
+
+    def _meilleur_de_n(self, chemins, r):
+        """Etape 22 « meilleur de N » : note chaque image avec le juge
+        vision (llm_local.noter_image, etape 21), garde les k mieux notees
+        et MARQUE le verdict dans le .json lateral de chaque image ("note" :
+        score, remarques, gardee) — les autres sont marquees, JAMAIS
+        supprimees. Appelee dans le thread worker APRES la generation : le
+        juge et le moteur ne tournent jamais en meme temps, et la VRAM du
+        LLM est dechargee a la fin (comme le thread « Décrire », etape 20).
+        k <= 0 (off), n <= 1 ou k >= n : aucun appel LLM."""
+        k = int(r.get("garder_k", 0) or 0)
+        n = len(chemins)
+        if k <= 0 or n <= 1 or k >= n:
+            return
+        import json
+        import llm_local
+        try:
+            url = llm_local.resoudre_serveur(str(r.get("llm_serveur", "") or ""))
+        except llm_local.LlmError as exc:
+            self.file.put(("statut", f"Meilleur de N : {exc}"))
+            return
+        notes = []
+        try:
+            self.file.put(("statut", f"Meilleur de N : {n} images à noter par "
+                                     f"le juge vision ({k} à garder)."))
+            for chemin in chemins:
+                if self._evenement_annule.is_set():
+                    return  # annule : rien n'est marque, rien n'est supprime
+                notes.append(llm_local.noter_image(
+                    chemin, r["prompt"], url=url,
+                    annulation=self._evenement_annule))
+        except llm_local.LlmError as exc:
+            if not self._evenement_annule.is_set():
+                self.file.put(("statut", f"Meilleur de N : juge indisponible — {exc}"))
+            return  # pas de verdict partiel : les images sont saines sur disque
+        finally:
+            llm_local.liberer_memoire(url)
+        # Selection deterministe : top k par score, a score egal l'ordre de
+        # generation (tri stable sur -score).
+        rangs = sorted(range(n), key=lambda i: -notes[i]["score"])
+        gardees = set(rangs[:k])
+        for i, chemin in enumerate(chemins):
+            try:
+                meta = historique.lire_meta(chemin)
+                meta["note"] = {"score": notes[i]["score"],
+                                "remarques": notes[i]["remarques"],
+                                "gardee": i in gardees}
+                with open(chemin + ".json", "w", encoding="utf-8") as f:
+                    json.dump(meta, f, indent=2, ensure_ascii=False)
+            except OSError:
+                pass  # marquage perdu : les images sont deja sur le disque
+        self.file.put(("statut", f"Meilleur de N : {k} image(s) gardée(s), "
+                                 f"{n - k} marquée(s) — rien n'a été supprimé."))
 
     def _envoyer_apercu(self, img):
         """Etape 13 : thread de generation -> file UI. Non bloquant : si le

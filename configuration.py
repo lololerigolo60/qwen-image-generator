@@ -42,6 +42,7 @@ DEFAUTS: dict = {
     "seed": -1,
     "seed_par_image": False,  # T2.3 : True -> une graine distincte par image
     "nombre_images": 1,
+    "garder_k": 0,  # Etape 22 : meilleur de N — garder les k mieux notees (0 = off)
     "apercu_tous_n_pas": 5,  # Etape 13 : apercu pendant la generation (0 = off)
     "offload": "cpu",
     "vram_tiling": True,
@@ -136,7 +137,8 @@ def valider(reglages: dict) -> dict:
         v = reglages.get(cle)
         # Cle absente ou nulle -> on garde le défaut (jamais de "" involontaire).
         r[cle] = v if isinstance(v, str) else r[cle]
-    for cle, (mini, maxi) in (("steps", (1, 100)), ("nombre_images", (1, 8))):
+    for cle, (mini, maxi) in (("steps", (1, 100)), ("nombre_images", (1, 8)),
+                           ("garder_k", (0, 8))):
         v = reglages.get(cle)
         if isinstance(v, bool):
             v = r[cle]
