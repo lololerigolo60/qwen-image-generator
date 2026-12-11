@@ -753,3 +753,22 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   permanente n.1 interdit la generation pendant le dev). Aucun .py touche : la gate code
   reste celle de E3 (165 passed). Pas de point NON VERIFIE (c'est la generation reelle
   qui a verifie l'appli, pas l'inverse).
+
+## Plan chronologique : BLOC B, etapes 5-8 (2026-12-11)
+
+- E5 (2026-12-11) : etape 5 (test anti-doublons) -- nouveau fichier `tests/test_structure.py`
+  (stdlib seule, sans GPU ni UI). Parse chaque .py racine en AST (enfants directs du corps
+  du module) et echoue si une fonction/classe de premier niveau y est definie deux fois.
+  Deux tests : (1) `test_fichiers_racine_sans_bloc_duplique` balaie les 10 .py racine (passe
+  maintenant) ; (2) `test_la_detection_attrape_un_bloc_recolle` prouve que la detection n'est
+  pas un faux vert : une fonction + une classe recopies au premier niveau sont signalees,
+  les definitions imbriquees ne le sont pas. Critere du plan satisfait : passe maintenant,
+  echouerait si on recollait un bloc.
+  Choix non evidents : le detecteur ne regarde que le premier niveau (pas `ast.walk`) car
+  les fichiers racine contiennent des helpers imbriques qui peuvent porter le meme nom (sinon
+  faux positifs) -- le test synthetique garde ce cas ; la racine est resolue via `__file__`
+  (parent de tests/) et non le cwd/sys.path, donc le test est robuste ou que pytest soit
+  lance. `AsyncFunctionDef` inclus (un `async def` duplique est un doublon).
+  Gate : py_compile OK ; pyflakes aucune « redefinition of unused » (les 2 « imported but
+  unused » preexistants moteur.py:974 json / :1303 torch sont inchanges, cf. E3) ; pytest
+  167 passed (165 + 2 nouveaux). Pas de point NON VERIFIE (test statique pur).
