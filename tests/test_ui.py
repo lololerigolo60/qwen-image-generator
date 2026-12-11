@@ -1178,3 +1178,43 @@ def test_texte_diagnostic_log_absent_verser_une_note(tmp_path):
     assert "(erreurs.log absent)" in texte
     assert "VRAM : inconnue" in texte
     assert "aucun GPU CUDA" in texte
+
+
+def test_variation_ajoute_une_reference_et_bascule_onglet(tmp_path):
+    """Etape 15 : « Variation » envoie l'image comme reference a l'etape 14.
+    _ajouter_reference charge l'image, la joint aux references (plafond
+    _NB_MAX), bascule l'onglet sur « Edition » ; _variation_selection vise
+    la derniere image cliquee de la galerie."""
+    import ui
+    import ui_edition
+    from PIL import Image
+
+    app = ui.Application()
+    try:
+        chemin = tmp_path / "source.png"
+        Image.new("RGB", (65, 50), "red").save(str(chemin))
+        assert app._ajouter_reference(str(chemin)) is True
+        assert len(app._images_edition) == 1
+        assert app.onglets.get() == "Édition"  # bascule d'onglet
+
+        # Plafond : au-dela de _NB_MAX, refus (False, rien n'est ajoute).
+        for i in range(5):
+            p = tmp_path / f"x{i}.png"
+            Image.new("RGB", (8, 8)).save(str(p))
+            app._ajouter_reference(str(p))
+        assert len(app._images_edition) == ui_edition._NB_MAX
+        assert app._ajouter_reference(str(tmp_path / "absent.png")) is False
+        assert len(app._images_edition) == ui_edition._NB_MAX
+
+        # Bouton « Variation » sur l'entree selectionnee de la galerie.
+        app._images_edition = []
+        app._entrees_galerie = [{"chemin": str(chemin)}]
+        app._historique_selection = 0
+        app._variation_selection()
+        assert len(app._images_edition) == 1
+        # Sans selection : rien n'ajoute.
+        app._historique_selection = -1
+        app._variation_selection()
+        assert len(app._images_edition) == 1
+    finally:
+        app.destroy()

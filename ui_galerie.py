@@ -139,6 +139,11 @@ class GalerieMixin:
             ctk.CTkButton(ligne_actions, text=_texte, height=26,
                           command=lambda m=_mode: self._action_historique(m),
                           ).pack(side="left", padx=(0, 6))
+        # Etape 15 : « Variation » (autre chose que « Variante » ci-dessus) :
+        # l'image selectionnee part comme reference dans l'onglet Edition.
+        ctk.CTkButton(ligne_actions, text="Variation (réf. édition)", height=26,
+                      command=self._variation_selection,
+                      ).pack(side="left", padx=(0, 6))
 
     # ------------------------------------------------- sauvegarde + aperçu + historique
 
@@ -419,6 +424,16 @@ class GalerieMixin:
         fusion.update(_reglages_depuis_meta(meta))
         fusion.update(ecrase)
         self._appliquer_fichier(fusion)
+
+    def _variation_selection(self):
+        """Bouton « Variation » (etape 15) : l'image de la galerie
+        selectionnee (dernier clic) part comme reference dans l'onglet
+        Edition (etape 14), qui bascule et attend l'instruction."""
+        numero = self._historique_selection
+        if not 0 <= numero < len(self._entrees_galerie):
+            self._statut("Cliquez d'abord une image de la galerie.")
+            return
+        self._ajouter_reference(self._entrees_galerie[numero]["chemin"])
 
     def _action_historique(self, mode):
         """Boutons sous la galerie, appliques a la derniere image cliquee :

@@ -842,3 +842,32 @@ du scheduler (fallback `steps` si le scheduler n'est pas joignable) :
 - Glisser-déposer réel (fenêtre Windows + OLE2) : le câblage s'exécute bien
   (le test d'interface instancie Application et enregistre les cibles de
   dépôt), mais un dépôt réel de fichiers ne peut pas être simulé en test.
+
+## §14 Étape 15 : bouton « Variation » (11/12/2026)
+
+- Câblage : bouton « Variation (réf. édition) » ajouté sous la galerie
+  (ui_galerie.py, même ligne que « Réutiliser les réglages / la seed /
+  Variante ») ; il vise la DERNIÈRE image cliquée (`_historique_selection`,
+  motif existant des boutons d'action).
+- **Ruling : libellé « Variation (réf. édition) » plutôt que « Variation »**
+  — l'interface porte déjà « Variante (nouvelle seed) » (mêmes réglages,
+  seed aléatoire) : le libellé nu de l'étape 15 serait ambigu. Le bouton
+  appelle `_variation_selection` → `EditionMixin._ajouter_reference(chemin)`,
+  qui recharge l'ORIGINAL (PNG complet, pas la miniature), joint la
+  référence, rafraîchit la liste et BASCULE l'onglet Édition (`self.onglets`,
+  garde du CTkTabview ajoutée dans ui.py ; CTkTabview.set/get vérifiés dans
+  customtkinter 6.0.0, ctk_tabview.py:445/456).
+- **Ruling : jointure, pas remplacement** — la référence s'ajoute aux images
+  déjà déposées (l'étape 14 autorise 1-3) ; liste pleine = statut
+  d'explication, aucune perte. La DERNIÈRE image reste celle qui définit la
+  taille de sortie (règle étape 14, inchangée).
+- L'instruction reste vide : `_lancer_edition` l'exige ; pas de préremplissage
+  par le prompt source (non demandé par le plan ; l'utilisateur écrit ce
+  qu'il veut faire de la référence).
+- Test : instanciation réelle d'Application en test (motif existant
+  test_ui.py:1112) — plafond `_NB_MAX`, bascule d'onglet, cas sans
+  sélection, image absente.
+
+### Non vérifié
+- Rendu/ergonomie réels du bouton et de la bascule d'onglet ; effet visuel
+  d'une génération de variation (règle permanente).

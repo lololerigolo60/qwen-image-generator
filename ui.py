@@ -254,6 +254,7 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
         # (réglages mémoire / modèles, déposés par les tâches suivantes).
         onglets = ctk.CTkTabview(gauche, corner_radius=0)
         onglets.pack(fill="both", expand=True)
+        self.onglets = onglets  # Etape 15 : « Variation » bascule sur Édition
         s = ctk.CTkScrollableFrame(onglets.add("Génération"), corner_radius=0)
         s_param = ctk.CTkScrollableFrame(onglets.add("Paramètres"), corner_radius=0)
         s_edition = ctk.CTkScrollableFrame(onglets.add("Édition"), corner_radius=0)

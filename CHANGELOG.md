@@ -1158,3 +1158,15 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   reference) ; gate : 210 passed. Documentation : RECHERCHE.md §13.
   NON VERIFIE : l'effet visuel reel d'une generation conditionnee (genere
   reelle sur GPU) et le depot reel de fichiers (OLE2 non simule en test).
+
+- E15 (2026-12-11) : bouton "Variation" (etape 15) : l'image selectionnee
+  de la galerie (dernier clic) est ajoutee comme reference dans l'onglet
+  Edition (etape 14), qui bascule et attend l'instruction. Libelle
+  "Variation (ref. edition)" pour ne pas le confondre avec le bouton
+  "Variante (nouvelle seed)" existant ; plafond de 3 references respecte
+  (jointure, pas remplacement) ; l'ORIGINAL est recharge depuis le PNG
+  (pas la miniature) ; le CTkTabview est garde dans self.onglets (ui.py)
+  pour la bascule. Test vu ROUGE puis VERT (plafond, bascule, sans
+  selection, image absente) ; gate : 211 passed. Documentation :
+  RECHERCHE.md §14. NON VERIFIE : rendu reel du bouton et effet de la
+  generation de variation.
