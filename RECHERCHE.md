@@ -960,3 +960,40 @@ Gate : 216 passed ; pyflakes inchangé (2 avertissements préexistants).
 - Interaction réelle molette/glisse dans la fenêtre ouverte (ergonomie,
   fluidité) — les tests pilotent les méthodes directement.
 - Comportement sur de très grandes images (mémoire du recompose complet).
+
+## §17 — Étape 18 : planche contact (11/12/2026)
+
+### Vérifié
+- `tkinter.filedialog.asksaveasfilename(**options)` existe
+  (`.../Python312/Lib/tkinter/filedialog.py:387`, `SaveAs(**options).show()`).
+- `pip list` : seule bibliotheque image installee est pillow 13.0.0 — aucune
+  lib PDF (reportlab/fpdf…) dans l'environnement.
+- `grille.assembler_grille` reutilise tel quel pour la planche : 2 cellules
+  => PNG (512, 276) exactement (2×256 px + bandeau 20 px par ligne), libellé
+  tronque a 40 caracteres par l'assembleur ; geometrie assertee par le test.
+
+### Rulings
+- ZIP plutot que PDF : le plan laisse le choix (« Export PDF ou ZIP »),
+  aucune lib PDF n'est installee et le ZIP preserve les originaux + les
+  metadonnees exactes (planche.json) sans dependance nouvelle.
+- Selection par menu clic droit (bascule) : la commande d'un CTkButton ne
+  recoit ni evenement ni modificateur, le Ctrl+clic n'est pas capturable ;
+  le menu existant (`menu_suppression`) porte donc l'entree « Inclure /
+  retirer de la planche ».
+- Collision de noms (fichiers homonymes de sous-dossiers journaliers) :
+  renommee deterministe `f"{i:03d}_{nom}"` au 2e apparition ; le manifeste
+  reference le nom renomme, coherent avec le ZIP.
+- Ordre d'export = ordre de la galerie (deterministe), pas l'ordre de clic.
+- Export synchrone dans le fil UI ; `ponytail:` marque le plafond — worker
+  seulement si cela saccade sur des centaines d'images.
+
+### Test
+ROUGE : `ModuleNotFoundError: planche` (collection) puis `AttributeError`
+sur `_planche_selection` (cablage). VERT : 4/4 (ZIP complet + manifeste +
+geometrie de la planche ; liste vide => ValueError ; collision renommee ;
+cablage : bascule, export sans selection => statut, export avec => ZIP).
+Gate : 220 passed ; pyflakes inchange (2 avertissements preexistants).
+
+### Non vérifié
+- Dialogue fichier reel et ergonomie (ergonomie de selection au clic droit).
+- Export de tres nombreuses images (temps et memoire de l'assemblage).

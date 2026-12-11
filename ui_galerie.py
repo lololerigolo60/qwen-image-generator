@@ -25,6 +25,7 @@ except ImportError as exc:  # dépendance manquante -> message lisible
 import comparateur
 import configuration
 import historique
+import planche
 
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
@@ -150,6 +151,10 @@ class GalerieMixin:
         # en dialogue = B) : zoom synchronise et curseur de revelation.
         ctk.CTkButton(ligne_actions, text="Comparateur A/B", height=26,
                       command=self._comparer_selection,
+                      ).pack(side="left", padx=(0, 6))
+        # Etape 18 : planche contact (ZIP) de la selection « clic droit ».
+        ctk.CTkButton(ligne_actions, text="Planche contact (ZIP)", height=26,
+                      command=self._exporter_planche,
                       ).pack(side="left", padx=(0, 6))
 
     # ------------------------------------------------- sauvegarde + aperçu + historique
@@ -377,6 +382,8 @@ class GalerieMixin:
 
         def menu_suppression(event, c=chemin):
             menu = Menu(self, tearoff=0)
+            menu.add_command(label="Inclure / retirer de la planche",
+                             command=lambda: self._basculer_planche(c))
             menu.add_command(label="Supprimer (corbeille)",
                              command=lambda: self._supprimer_galerie(c))
             menu.tk_popup(event.x_root, event.y_root)
@@ -476,6 +483,43 @@ class GalerieMixin:
             return
         comparateur.FenetreComparateur(self, im_a, im_b)
         self._statut("Comparateur A/B ouvert (molette = zoom, glisser = curseur).")
+
+    def _basculer_planche(self, chemin):
+        """Clic droit > « Inclure / retirer de la planche » (etape 18) :
+        bascule l'image dans la selection exportee par « Planche contact »."""
+        cle = historique._normaliser(chemin)
+        if cle in self._planche_selection:
+            self._planche_selection.discard(cle)
+        else:
+            self._planche_selection.add(cle)
+        self._statut(f"{len(self._planche_selection)} image(s) dans la "
+                     "planche contact.")
+
+    def _exporter_planche(self):
+        """Bouton « Planche contact (ZIP) » (etape 18) : exporte la selection
+        (menu clic droit) en ZIP : originaux, planche annotée, manifeste."""
+        # ponytail: export synchrone (bloque l'UI) ; worker seulement si cela
+        # saccade sur des centaines d'images.
+        selection = [e for e in self._entrees_galerie
+                     if historique._normaliser(e["chemin"])
+                     in self._planche_selection]
+        if not selection:
+            self._statut("Planche vide : clic droit sur une image > "
+                         "« Inclure / retirer de la planche ».")
+            return
+        chemin = filedialog.asksaveasfilename(
+            parent=self, title="Export planche contact (ZIP)",
+            defaultextension=".zip", filetypes=[("Archive ZIP", "*.zip")],
+            initialfile="planche.zip")
+        if not chemin:
+            return  # dialogue annule
+        try:
+            planche.exporter_planche(selection, chemin)
+        except (OSError, ValueError):
+            self._statut("Export planche contact impossible.")
+            return
+        self._statut(f"Planche contact exportee : {len(selection)} image(s) "
+                     f"-> {chemin}")
 
     def _action_historique(self, mode):
         """Boutons sous la galerie, appliques a la derniere image cliquee :

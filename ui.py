@@ -221,6 +221,9 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
         self._images_galerie = []  # garde les references CTkImage (pas de GC)
         # Entree visee par les boutons « réutiliser » (dernier clic galerie).
         self._historique_selection = -1
+        # Etape 18 : chemins (normalises) des images « dans la planche
+        # contact », bascules par le menu clic droit de la galerie.
+        self._planche_selection = set()
         self._memoire_masque = False
         self._image_apercu = None  # garde la référence CTkImage (pas de GC)
         self._fond_apercu = "sombre"  # T4.1 : fond par défaut (comportement d'origine)

@@ -1216,6 +1216,48 @@ def test_comparer_selection_garde_puis_ouverture(monkeypatch, tmp_path):
         app.destroy()
 
 
+# ------------------------- Etape 18 : planche contact (ZIP)
+
+def test_planche_bascule_selection_et_export(monkeypatch, tmp_path):
+    """Clic droit > « planche » bascule l'image dans la selection ;
+    « Planche contact (ZIP) » exporte sans selection (statut, pas de
+    dialogue) puis avec (dialogue monkeypatche) un ZIP complet."""
+    import zipfile
+
+    import ui
+    import ui_galerie
+    from PIL import Image
+
+    app = ui.Application()
+    statuts = []
+    monkeypatch.setattr(app, "_statut", statuts.append)
+    try:
+        assert app._planche_selection == set()  # initialisee par __init__
+        app._exporter_planche()  # selection vide : statut, pas de dialogue
+        assert any("planche" in s.lower() for s in statuts)
+
+        chemin = tmp_path / "a.png"
+        Image.new("RGBA", (8, 8), "green").save(chemin)
+        app._entrees_galerie = [
+            {"chemin": str(chemin), "reglages": {"prompt": "p"},
+             "seed": 3, "date": "d"}]
+        app._basculer_planche(str(chemin))
+        assert len(app._planche_selection) == 1
+        app._basculer_planche(str(chemin))  # bascule => retire
+        assert not app._planche_selection
+        app._basculer_planche(str(chemin))
+
+        dest = tmp_path / "planche.zip"
+        monkeypatch.setattr(ui_galerie.filedialog, "asksaveasfilename",
+                            lambda **_k: str(dest))
+        app._exporter_planche()
+        assert dest.is_file()
+        with zipfile.ZipFile(dest) as z:
+            assert "planche.json" in z.namelist()
+    finally:
+        app.destroy()
+
+
 def test_variation_ajoute_une_reference_et_bascule_onglet(tmp_path):
     """Etape 15 : « Variation » envoie l'image comme reference a l'etape 14.
     _ajouter_reference charge l'image, la joint aux references (plafond
