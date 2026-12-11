@@ -803,3 +803,28 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   unused » preexistants moteur.py:974 json / :1303 torch sont inchanges, cf. E3/E5) ;
   pytest 200 passed (198 + 2 tests du formateur). Pas de point NON VERIFIE (aucune
   generation reelle requise ; le clic presse-papiers est du Tk standard).
+- E8a (2026-12-11) : etape 8a (decoupe ui.py, 1er module) -- nouveau module
+  `ui_widgets.py` : code DEPLACE VERBATIM depuis ui.py, compare ligne a ligne avec
+  `git show HEAD:ui.py` (2 blocs identiques sur les lignes non vides ; seuls ecarts
+  avec HEAD : lignes vides normalisees 4 -> 2 a une jonction, hors comparaison) :
+  `_demander_texte`, favoris (`_APERCU_FAVORI`, `_vue_favori`, `_favori_choisi`),
+  `_MenuDeroulant`, bloc boutons image (`_CHEMIN_BOUTON`, `_POLICES_BOUTON`,
+  `_police_bouton`, `_teinter`, `_peindre_libelle`, `_images_bouton`, `BoutonImage`),
+  fonds d'apercu T4.1 (`FONDS_APERCU`, `_fond_apercu`). Decisions : (1) ui.py
+  reexporte les 8 noms (import + `__all__`) -- les tests font `ui.<nom>` ; `__all__`
+  car pyflakes 4.1.0 compte les noms listes comme utilises (verifie empiriquement :
+  pas de « imported but unused ») ; (2) `_DOSSIER` redifini dans ui_widgets.py (memes
+  dossier -> meme valeur) pour eviter un import circulaire ; (3) garde ImportError
+  ctk copiee verbatim dans ui_widgets.py ; (4) imports orphelins retires de ui.py
+  (`re`, `ImageDraw`, `ImageEnhance`, `ImageFont` -- seuls consommateurs : les blocs
+  deplaces) ; `_CHEMIN_BOUTON` pointe toujours vers assets/ a cote du script.
+  Suppressions dans ui.py ancrees par contenu (sed), pas par numeros de ligne.
+  ui.py : 2854 -> 2617 lignes (critere final de l'etape 8 : < 800, atteinte en 8f).
+  Contrainte pour 8b/8e : les tests font `monkeypatch.setattr(ui, "_demander_texte",
+  ...)` (test_ui.py:675/706/724) ; les appelants (presets/styles, ui.py:1069/1072/
+  1399/1402) sont encore dans ui.py donc le patch fonctionne -- s'ils bougent dans
+  8b/8e, il faudra patcher le nouveau module ou passer par un acces d'attribut.
+  Gate : py_compile OK ; pyflakes aucune « redefinition of unused » (les 2
+  « imported but unused » preexistants moteur.py:974 json / :1303 torch inchanges,
+  cf. E3/E5/E7) ; pytest 200 passed. Pas de point NON VERIFIE (deplacement verbatim,
+  aucun comportement modifie).
