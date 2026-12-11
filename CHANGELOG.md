@@ -828,3 +828,25 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   « imported but unused » preexistants moteur.py:974 json / :1303 torch inchanges,
   cf. E3/E5/E7) ; pytest 200 passed. Pas de point NON VERIFIE (deplacement verbatim,
   aucun comportement modifie).
+
+- E8b (2026-12-11) : etape 8b -- zone Prompteur IA extraite dans ui_prompteur.py
+  (PrompteurMixin), comportement inchange. Deplace verbatim : la zone de construction
+  Prompteur IA + bibliotheque (T3.1/T3.2/T3.3, 65 lignes) devient
+  `_construire_zone_prompteur(self, s)`, appelee par `_construire_interface` ; les 17
+  methodes LLM/bibliotheque (banniere T3.1 jusqu'a la banniere T2.1, 322 lignes) vont
+  dans `class PrompteurMixin`, mele dans `Application(PrompteurMixin, ctk.CTk)` (MRO).
+  Les bannieres suivent la zone deplacee. Seule deviation prevue : `_nouveau_style`
+  passe par `ui._demander_texte` (acces d'attribut, `import ui` paresseux dans la
+  methode) pour que les tests qui font `monkeypatch.setattr(ui, "_demander_texte", ...)`
+  (test_ui.py:675) restent valides ; l'import paresseux evite le piege circulaire
+  ui -> ui_prompteur au chargement (contrainte note en E8a). Extraction programmatique
+  (script decoupant ui.py par ancres de contenu + assertions), pas de retypage manuel
+  -- lecon des 3 erreurs de transcription en 8a. Verification verbatim vs
+  `git show HEAD:ui.py` (lignes non vides) : chunk identique (64 lignes) ; methodes
+  identiques sauf les 5 lignes de diff de la reecriture `_nouveau_style`. Imports
+  `llm_local`/`prompts_lib` laisses dans ui.py (encore utilises : menu serveur LLM,
+  corpus de prompts, `_liberer_vram_llm`) : aucun orphelin. ui.py : 2617 -> 2234
+  lignes (critere final de l'etape 8 : < 800, atteinte en 8f). Gate : py_compile OK ;
+  pyflakes aucune « redefinition of unused » (les 2 « imported but unused »
+  preexistants moteur.py:974 json / :1303 torch inchanges, cf. E3/E5/E7) ; pytest 200
+  passed. Pas de point NON VERIFIE (deplacement verbatim, aucun comportement modifie).
