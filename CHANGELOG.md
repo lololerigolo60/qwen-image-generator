@@ -969,3 +969,57 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   passed. ui.py : 1519 -> 1069 lignes (critere final de l'etape 8 :
   < 800, atteinte en 8f). Pas de point NON VERIFIE (deplacement
   verbatim, aucun comportement modifie).
+
+- E8f (2026-12-11) : Etape 8f du plan chronologique, decoupage de ui.py
+  suite : l'onglet Generation et les threads de travail sont extraits dans
+  ui_generation.py (GenerationMixin). Deplacements verbatim, comportement
+  inchange. ui.py : 1068 -> 477 lignes (critere final de l'etape 8 atteint :
+  < 800). Deplace verbatim : la construction de l'onglet Generation
+  (prompt/negatif, resolution, curseurs, seed, scheduler, tiling, presets,
+  barres, boutons, statuts), la region grille T2.5 (_grille_xy,
+  _thread_grille) et la region threads/memoire (15 methodes, de
+  _demarrer_telechargement a _ouvrir_dossier_sortie, ETA T2.6 comprise).
+  Reste dans ui.py, comme le veut le plan (« Application garde
+  l'orchestration et la file de messages ») : _statut, _traiter_file,
+  _traiter_element, _fin_operation, _etat_boutons, _gerer_erreur,
+  _fenetre_traceback, _fermer, et les helpers reutilises (SCHEDULEURS,
+  _triton_disponible, _importer_torch, _ecrire_log, diagnostics).
+
+  Le nouveau _construire_zone_generation(s) appelle les sous-zones
+  Prompteur et File a leur place d'origine (commentaires + appels
+  verbatim de _construire_zone_prompteur(s) puis _construire_zone_file(s)
+  au milieu des chunks de construction), ce qui preserve l'ordre exact de
+  creation des widgets dans le frame s. L'appel de la zone Parametres
+  (_construire_zone_parametres(s_param)) est deplace APRES l'appel
+  Generation dans _construire_interface : inoffensif, frame parent distinct
+  (s_param), aucune reference croisee a la construction (memme
+  justification que E8e pour P1/P2).
+
+  Imports paresseux documentes (ui.py importe ce module en tete, un import
+  en tete serait circulaire) : la builder ajoute « from ui import
+  SCHEDULEURS, _triton_disponible » et _rafraichir_memoire ajoute
+  « from ui import _importer_torch ». Imports orphelins retires de ui.py
+  (creates par ce deplacement) : « import grille », « import historique »
+  et « from PIL import Image » (leurs seuls usages etaient dans les
+  regions deplacees). Ligne de classe desormais class Application(
+  GenerationMixin, ParametresMixin, GalerieMixin, FileMixin,
+  PrompteurMixin, ctk.CTk). Docstring du module mise a jour (la phrase
+  « Toute la logique d'interface vit dans cette classe Application »
+  n'est plus vraie). __all__ inchange (11 noms ; les tests font ui.<nom>).
+  Code mort _TAILLE_APERCU touche a rien (preexistant, non supprime).
+
+  Tests : la regression test_attributs_widgets_ne_sont_pas_le_retour_de_pack
+  balaie c desormais tous les modules ui*.py (ui.py seul auparavant) ;
+  aucune violation nouvelle trouvee.
+
+  Auto-controle verbatim contre git show HEAD:ui.py : W1 = partie 1 du
+  builder (lignes 260-331, appel prompteur inclus), W2 = partie 2 du
+  builder (lignes 336-456, appel file inclus), W3 = region grille
+  (lignes 463-617), W4a/W4b = region threads (lignes 742-986, coupees a
+  l'endroit de l'insertion paresseuse dans _rafraichir_memoire) ; chaque
+  fenetre apparait une seule fois comme occurrence contigue inchangee
+  dans ui_generation.py, dans l'ordre W1 < W2 < W3 < W4a < W4b. Gate :
+  py_compile OK ; pyflakes sans « redefinition of unused » nouvelle (les
+  2 « imported but unused » preexistants moteur.py :974 json / :1303
+  torch, cf. E3/E5/E7) ; pytest 200 passed. Pas de point NON VERIFIE
+  (deplacement verbatim, aucun comportement modifie).

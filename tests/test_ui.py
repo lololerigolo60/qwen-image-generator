@@ -210,19 +210,24 @@ def test_attributs_widgets_ne_sont_pas_le_retour_de_pack():
     (pack() renvoie None) ; le .configure() posterior plante alors avec
     'NoneType' object has no attribute 'configure' (bug de la file
     d'attente). Aucun attribut self ne doit recevoir le resultat d'un
-    .pack() / .grid()."""
+    .pack() / .grid(). Etape 8f : tous les modules ui*.py, pas ui.py seul."""
     import ast
+    import glob
+    import os
     import ui
 
-    arbre = ast.parse(open(ui.__file__, encoding="utf-8").read())
-    fautifs = [
-        n.lineno for n in ast.walk(arbre)
-        if isinstance(n, ast.Assign)
-        and isinstance(n.value, ast.Call)
-        and isinstance(n.value.func, ast.Attribute)
-        and n.value.func.attr in ("pack", "grid")
-        and any(isinstance(cible, ast.Attribute) for cible in n.targets)
-    ]
+    fautifs = []
+    for chemin in sorted(glob.glob(os.path.join(os.path.dirname(ui.__file__), "ui*.py"))):
+        arbre = ast.parse(open(chemin, encoding="utf-8").read())
+        fautifs += [
+            "%s:%s" % (os.path.basename(chemin), n.lineno)
+            for n in ast.walk(arbre)
+            if isinstance(n, ast.Assign)
+            and isinstance(n.value, ast.Call)
+            and isinstance(n.value.func, ast.Attribute)
+            and n.value.func.attr in ("pack", "grid")
+            and any(isinstance(cible, ast.Attribute) for cible in n.targets)
+        ]
     assert not fautifs, f"attributs self assignes depuis .pack()/.grid() aux lignes : {fautifs}"
 
 
