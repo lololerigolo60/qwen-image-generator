@@ -871,3 +871,43 @@ du scheduler (fallback `steps` si le scheduler n'est pas joignable) :
 ### Non vérifié
 - Rendu/ergonomie réels du bouton et de la bascule d'onglet ; effet visuel
   d'une génération de variation (règle permanente).
+
+## §15 Étape 16 : métadonnées des références (11/12/2026)
+
+### Vérifié (code lu)
+- `_sauver_images` (ui_galerie.py) écrit les métadonnées DEUX fois : PNG via
+  `PngInfo.add_text(cle, str(valeur))` et `.json` via `json.dump` ; la valeur
+  doit donc être une chaîne pour partir telle quelle dans les deux SUPPORTS.
+- Trois appelants : `ui_generation.py` `_thread_generation` (le seul avec des
+  `images_ref`, argument 3e du thread depuis l'étape 14), `_thread_grille`
+  (ui_generation.py:378) et `ui_file.py:325` (file_travaux) — ces deux derniers
+  n'ont pas de références.
+- `Image.open(chemin)` pose `.filename` sur l'objet PIL ; les deux chemins
+  d'ajout (`_depot_images`, `_ajouter_reference`) ouvrent depuis un fichier :
+  le chemin de la référence est donc disponible sans état additionnel.
+
+### Ruling : empreinte = sha256 des DONNÉES PIXELS (`im.tobytes()`), pas du
+fichier — sémantique uniforme (toute référence, avec ou sans chemin), aucune
+relecture disque dans le thread, et l'empreinte porte exactement ce que le
+moteur a reçu (un fichier modifié/mouvant après chargement ne fausse pas la
+métadonnée). Le chemin sert au « rejouer » (recharger) ; l'empreinte à
+constater l'identité de l'image utilisée. Coût si faux : une vérification
+d'intégrité du fichier sur disque deviendrait impossible (non demandée).
+
+### Ruling : clé « references » absente si aucune référence — la sortie des
+générations normales reste strictement inchangée (tests existants et
+historique conservent leur format). Valeur = `json.dumps([{"chemin",
+"empreinte"}, ...])` (une chaîne, compatible tEXt ; `ensure_ascii=False`
+comme le `.json` voisin).
+
+### Ruling : pas d'UI de « rejouer » à cette étape — le plan demande de
+graver « pour rejouer » : la capacité (chemins relisibles + empreintes) est
+le livrable ; recharger automatiquement les références sera une étape future.
+- Test : `test_sauver_images_grave_les_references` (test_moteur.py) — fichier
+  PNG réel rouvert comme l'UI, valeur JSON attendue identique dans le `.json`
+  ET le tEXt du PNG, et absence de la clé sans référence. Vu ROUGE (TypeError
+  signature) puis VERT ; gate : 212 passed.
+
+### Non vérifié
+- Génération réelle avec références + lecture des tEXt par un viewer PNG
+  (le test lit les tEXt via PIL, mécanisme déjà éprouvé par l'étape D5).

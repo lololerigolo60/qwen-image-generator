@@ -1170,3 +1170,17 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   selection, image absente) ; gate : 211 passed. Documentation :
   RECHERCHE.md §14. NON VERIFIE : rendu reel du bouton et effet de la
   generation de variation.
+
+- E16 (2026-12-11) : metadonnees des references gravees pour rejouer.
+  `_sauver_images` accepte `images_ref=None` et, si des references sont
+  presentes, grave la cle " references " (chaine JSON : [{"chemin",
+  "empreinte"}]) a la fois dans les chunks tEXt du PNG et dans le .json
+  voisin. Chemin = `.filename` de l'objet PIL (pose par Image.open aux deux
+  chemins d'ajout) ; empreinte = sha256 des donnees pixels passees au
+  moteur (semantique uniforme, sans relecture disque). Le thread de
+  generation passe ses images_ref ; la grille et la file de travaux
+  (sans references) gardent le defaut None, sortie inchangee. Pas d'UI de
+  " rejouer " a cette etape : le plan demande la gravure " pour rejouer ".
+  Test vu ROUGE (TypeError) puis VERT ; gate : 212 passed. Documentation :
+  RECHERCHE.md §15. NON VERIFIE : generation reelle avec references et
+  lecture des tEXt par un viewer PNG.

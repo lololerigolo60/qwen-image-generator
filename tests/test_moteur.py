@@ -477,6 +477,49 @@ def test_sauver_images_ecrit_toujours_du_rgba_et_le_masque_alpha(tmp_path):
     assert Image.open(masque).getpixel((0, 0)) == 255
 
 
+def test_sauver_images_grave_les_references(tmp_path):
+    """Etape 16 : une generation avec images de reference grave leurs chemins
+    et empreintes (sha256 des donnees pixels) sous la cle « references »
+    (valeur JSON), a la fois dans le PNG (tEXt) et le .json, pour rejouer.
+    Sans reference : aucune cle « references » (sortie inchangee)."""
+    import hashlib
+    import json
+
+    import ui
+    from PIL import Image
+
+    # une reference « reelle » : fichier PNG sur disque, rouvert comme l'UI
+    chemin_ref = tmp_path / "ref.png"
+    Image.new("RGB", (16, 8), "blue").save(chemin_ref)
+    ref = Image.open(chemin_ref)
+    ref.load()
+
+    res = moteur.ResultatGeneration(
+        images=[Image.new("RGBA", (8, 8), "red")],
+        seeds=[7], duree_s=0.1, seed_demandee=7)
+    reglages = {
+        "dossier_sortie": str(tmp_path / "sortie"), "prompt": "x",
+        "prompt_negatif": "", "steps": 1, "cfg": 1.0, "largeur": 8,
+        "hauteur": 8, "nombre_images": 1, "modele_id": "m",
+    }
+    chemin = ui.Application._sauver_images(
+        None, res, reglages, images_ref=[ref])[0]
+
+    attendu = json.dumps(
+        [{"chemin": str(chemin_ref),
+          "empreinte": hashlib.sha256(ref.tobytes()).hexdigest()}],
+        ensure_ascii=False)
+    with open(chemin + ".json", encoding="utf-8") as f:
+        assert json.load(f)["references"] == attendu
+    assert Image.open(chemin).text.get("references") == attendu
+
+    # sans reference : aucune cle « references » (sortie inchangee)
+    chemin2 = ui.Application._sauver_images(None, res, reglages)[0]
+    with open(chemin2 + ".json", encoding="utf-8") as f:
+        assert "references" not in json.load(f)
+    assert "references" not in Image.open(chemin2).text
+
+
 def test_construire_scheduler_euler_conserve_la_config_officielle():
     """Revue finale (Important 2) : « euler » et « euler_stochastique »
     copient la config du scheduler du modele (ici : officielle

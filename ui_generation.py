@@ -615,9 +615,12 @@ class GenerationMixin:
                 # envoyée au pipeline (cf. moteur._generer).
                 images_ref=images_ref,
             )
-            chemins = self._sauver_images(resultat, r)
+            # Etape 16 : les references partent dans les metadonnees (PNG +
+            # .json) ; les autres appelants (grille, file de travaux) n'en
+            # ont pas et gardent le defaut None.
+            chemins = self._sauver_images(resultat, r, images_ref)
             self.file.put(("fin", resultat.images, chemins, r,
-                           resultat.duree_s, resultat.seeds))
+                           resultat.seeds))
         except Exception as exc:  # exceptions moteur et inattendues, en file
             self.file.put(("erreur", exc))
 

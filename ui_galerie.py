@@ -8,6 +8,7 @@ les réglages / la seed / variante » de l'historique, et les helpers de
 métadonnées (_entier, _reglages_depuis_meta, _lot_suivant). Mélangé dans
 Application (ui.py), qui garde l'orchestration et la file de messages.
 """
+import hashlib
 import json
 import os
 from datetime import datetime
@@ -147,7 +148,7 @@ class GalerieMixin:
 
     # ------------------------------------------------- sauvegarde + aperçu + historique
 
-    def _sauver_images(self, resultat, reglages):
+    def _sauver_images(self, resultat, reglages, images_ref=None):
         """Sauvegarde PNG (RGBA) + JSON de métadonnées. Appelé dans le thread
         de génération : aucun widget n'est touché.
 
@@ -181,6 +182,16 @@ class GalerieMixin:
             "date": datetime.now().isoformat(timespec="seconds"),
             "generation_secondes": round(resultat.duree_s, 2),
         }
+        if images_ref:
+            # Etape 16 : chemins + empreintes des images de reference, graves
+            # (PNG tEXt + .json) pour rejouer la meme generation. Valeur =
+            # chaine JSON (compatible PngInfo.add_text) ; empreinte = sha256
+            # des donnees pixels reellement passees au moteur.
+            base["references"] = json.dumps(
+                [{"chemin": getattr(im, "filename", "") or "",
+                  "empreinte": hashlib.sha256(im.tobytes()).hexdigest()}
+                 for im in images_ref],
+                ensure_ascii=False)
         chemins = []
         for i, image in enumerate(resultat.images, start=1):
             meta = dict(base)
