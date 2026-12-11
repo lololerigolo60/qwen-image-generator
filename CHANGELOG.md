@@ -1041,3 +1041,45 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   sans « redefinition of unused » nouvelle (les 2 « imported but unused »
   preexistants moteur.py :974 json / :1303 torch, cf. E3/E5/E7) ; pytest 200
   passed. Pas de point NON VERIFIE (tout lu dans le code installe).
+
+- E10 (2026-12-11) : OOM sans refaire les steps (etape 10).
+
+  Le moteur appelle desormais le pipeline en LATENTS (output_type="latent",
+  etait "pil") et decode a part dans la nouvelle methode _decoder_latents,
+  qui reproduit exactement le decodage du pipeline installe (diffusers
+  0.43.0, RECHERCHE §9.2) : unpack (_unpack_latents installe :421-426),
+  dtype, denormalisation (latents_mean/std vus (1, z_dim, 1, 1, 1),
+  installe :842-852), vae.decode(...)[0][:, :, 0], postprocess. Les
+  latents sont paquetes 3D (B, L, C) ; le doubl FakePipeline rend des
+  vrais tenseurs torch.zeros(nb, h*w, 16) avec la formule d'unpack.
+
+  Repli anti-OOM desormais en deux :
+  - OOM pendant le denbruitage (appel pipeline) : comportement existant
+    conserve dans _appeler_avec_repli (liberation des reserves CUDA, reset
+    de la graine sur sa seed initiale contrat D5, enable_tiling, UNE
+    nouvelle tentative) ;
+  - OOM PENDANT le decodage VAE : nouveau repli dans _decoder_latents
+    (liberation des reserves, enable_tiling, re-decodage SEUL une fois).
+    Les steps ne sont jamais refaits : le pipeline n'est rappele qu'une
+    seule fois. Un second OOM remonte en MemoireSaturee via _generer
+    (chemin inchange).
+
+  _appeler_avec_repli rend desormais un SimpleNamespace(images=...) : les
+  deux sites d'appel de _generer (lecture de resultat.images) restent
+  identiques. L'import local torch de _appeler_avec_repli est retire
+  (torch est deja importe au niveau module, moteur.py:16).
+
+  Tests : conftest FakePipeline rend des latents + nouvelle classe
+  FauxVAEComplet (decode identite, compteur decode_attempts, config
+  mean 0/std 1) ; marqueur _Defaut pour preserver le scenario « pipeline
+  sans VAE » des tests du garde-fou D4 (vae=None explicite ne declenche
+  plus le VAE par defaut). test_moteur : FauxVAE repose desormais sur
+  FauxVAEComplet (ne garde que le trace params_tuiles) ; nouveau test
+  test_generer_oom_au_decodage_ne_refait_pas_les_steps, vu ROUGE avant
+  l'implementation (OOM au premier decodage -> pipeline appele UNE seule
+  fois, decode_attempts == 2, tiling active, output_type="latent").
+  Gate : py_compile 0, pyflakes (2 avis preexistants), pytest 201 passed.
+
+  NON VERIFIE tant qu'une vraie image n'a pas ete comparee a l'ancien
+  chemin : generation reelle, OOM de decodage et rendu cote a cote
+  restent a observer sur GPU.

@@ -1,13 +1,45 @@
 # Doublures legeres pour les tests sans GPU (PLAN_AGENT.md §0 : aucune
-# generation reelle ni telechargement pendant le dev). Stdlib uniquement.
+# generation reelle ni telechargement pendant le dev). torch est utilisé
+# depuis l'étape 10 : le pipeline rend des latents paquetés (vrais tenseurs)
+# que le moteur décode à part (RECHERCHE §9.2).
+from types import SimpleNamespace
+
 import pytest
+import torch
 
 
 class FakeResultat:
-    """Ressemble un objet de retour de pipeline (attribut .images)."""
+    """Ressemble un objet de retour de pipeline (attribut .images : images
+    PIL, ou latents paquetés avec output_type="latent")."""
 
     def __init__(self, images):
         self.images = images
+
+
+class FauxVAEComplet:
+    """Dubl de VAE COMPLET (étape 10) : decode est identité (rend son
+    entrée, 5D à T=1) ; dtype/config reproduisent les attributs lus par
+    moteur._decoder_latents (RECHERCHE §9.2). z_dim=16 assorti aux latents
+    construits par FakePipeline."""
+    use_tiling = False
+    dtype = torch.float32
+
+    def __init__(self):
+        self.decode_attempts = 0  # trace les appels de decode()
+        self.config = SimpleNamespace(z_dim=16,
+                                      latents_mean=[0.0] * 16,
+                                      latents_std=[1.0] * 16)
+
+    @property
+    def tiling(self):
+        return self.use_tiling
+
+    def enable_tiling(self, *args):
+        self.use_tiling = True
+
+    def decode(self, latents, return_dict=False):
+        self.decode_attempts += 1
+        return [latents]
 
 
 class FauxScheduler:
@@ -18,6 +50,12 @@ class FauxScheduler:
               "use_dynamic_shifting": True}
 
 
+class _Defaut:
+    """Marqueur d'argument : vae ABSENT -> FauxVAEComplet par defaut (etape
+    10, le decodage separe a besoin d'un VAE) ; vae=None EXPLICITE =
+    « le pipeline revient sans VAE », scénario du garde-fou D4."""
+
+
 class FakePipeline:
     """Doubl leger de QwenImage21Pipeline pour les tests unitaires.
 
@@ -26,9 +64,12 @@ class FakePipeline:
     du dernier appel (`derniers_kwargs`) pour les assertions de test.
     """
 
-    def __init__(self, vae=None, scheduler=None):
-        self.vae = vae
+    def __init__(self, vae=_Defaut(), scheduler=None):
+        self.vae = FauxVAEComplet() if isinstance(vae, _Defaut) else vae
         self.scheduler = scheduler if scheduler is not None else FauxScheduler()
+        # Attributs lus par moteur._decoder_latents (pipeline installe 0.43.0).
+        self.vae_scale_factor = 16
+        self.image_processor = SimpleNamespace(postprocess=self._postprocess)
         self.device = "cpu"
         self.derniers_kwargs = None
         self.derniers_to = None  # trace les arguments de to() (revue finale)
@@ -72,9 +113,21 @@ class FakePipeline:
         for i in range(steps):
             if cb is not None:
                 cb(self, i, 999 - i, {})
-        # Le vrai pipeline rend num_images_per_prompt images PAR APPEL
-        # (pas une image par step) : le doubl doit faire pareil (T2.3).
-        return FakeResultat(["image-%d" % j for j in range(nb)])
+        # Etape 10 : le pipeline est appelé en output_type="latent" et rend
+        # des latents paquetés (aplatissement spatial plat, _pack_latents
+        # installe :416-418) ; les dimensions spatiales suivent la formule
+        # de _unpack_latents (:421-426) pour que le moteur puisse les
+        # remélanger. Le batch reste num_images_per_prompt PAR APPEL (T2.3).
+        hauteur = int(kwargs.get("height") or 64)
+        largeur = int(kwargs.get("width") or 64)
+        h = 2 * (hauteur // (self.vae_scale_factor * 2))
+        w = 2 * (largeur // (self.vae_scale_factor * 2))
+        return FakeResultat(torch.zeros(nb, h * w, 16))
+
+    def _postprocess(self, image, output_type):
+        # Le vrai image_processor convertit le tenseur décodé en PIL ; le
+        # doubl rend un marqueur par image du batch (shape[0]).
+        return ["image-%d" % j for j in range(image.shape[0])]
 
 
 @pytest.fixture

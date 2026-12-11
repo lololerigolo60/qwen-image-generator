@@ -12,6 +12,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 import torch
 import torch.nn as nn
@@ -1455,23 +1456,24 @@ class Moteur:
             vae.use_tiling = False
 
     def _appeler_avec_repli(self, kw):
-        """Appel pipeline avec repli anti-OOM : le décodage VAE d'une grande
-        résolution sans tuiles (ex. 2048x2048) peut demander plusieurs Go
-        d'un coup (RMS_norm en fp32) APRÈS un débrayage réussi. En cas
-        d'OOM : on sort du bloc except (l'exception et sa traceback, qui
-        retiennent des tenseurs du décodage échoué, sont détruites), on
-        vide les réserves CUDA, on remet la graine sur sa seed initiale
-        (contrat D5), on active le tiling du VAE et on retente UNE fois.
-        Un second OOM remonte à l'appelant (MemoireSaturee).
-        Le tiling est (ré)appliqué AVANT le premier appel via
-        _regler_tiling_vae : en haute résolution, le repli ne sert plus que
-        de filet de sécurité."""
-        import torch
+        """Appel pipeline avec repli anti-OOM (étape 10) : le pipeline est
+        appelé en LATENTS (output_type="latent") et le décodage VAE se fait
+        à part (_decoder_latents), pour qu'un OOM pendant le décodage ne
+        refasse JAMAIS les steps. OOM pendant le débruitage : on sort du
+        bloc except (l'exception et sa traceback, qui retiennent des tenseurs
+        de l'appel échoué, sont détruites), on vide les réserves CUDA, on
+        remet la graine sur sa seed initiale (contrat D5), on active le
+        tiling du VAE et on retente UNE fois. Un second OOM remonte à
+        l'appelant (MemoireSaturee). Le tiling est (ré)appliqué AVANT le
+        premier appel via _regler_tiling_vae : en haute résolution, le repli
+        ne sert plus que de filet de sécurité."""
         self._regler_tiling_vae(kw)
         try:
-            return self._pipe(**kw)
+            sortie = self._pipe(**kw)
         except torch.cuda.OutOfMemoryError:
             pass
+        else:
+            return SimpleNamespace(images=self._decoder_latents(sortie.images, kw))
         print("[moteur] OOM pendant la génération : repli (tiling VAE + "
               "libération des réserves CUDA), nouvelle tentative.")
         if torch.cuda.is_available():
@@ -1483,7 +1485,50 @@ class Moteur:
         vae = getattr(self._pipe, "vae", None)
         if vae is not None and hasattr(vae, "enable_tiling"):
             vae.enable_tiling()
-        return self._pipe(**kw)
+        sortie = self._pipe(**kw)
+        return SimpleNamespace(images=self._decoder_latents(sortie.images, kw))
+
+    def _decoder_latents(self, latents, kw):
+        """Étape 10 : décode à PART les latents paquetés rendus par le
+        pipeline (output_type="latent") et retourne des images PIL.
+        Reproduit exactement le décodage du pipeline installe (diffusers
+        0.43.0, RECHERCHE §9.2) : déballage, dtype, dénormalisation,
+        décodage VAE, postprocess. Un OOM PENDANT le décodage active le
+        tiling et re-décode SEUL, UNE fois : les steps ne sont pas refaits.
+        Un second OOM remonte à l'appelant (MemoireSaturee)."""
+        pipe = self._pipe
+        vae = pipe.vae
+        # _unpack_latents (installe :421-426) : latents paquetés (B, L, C),
+        # remoulés en 5D (B, C, T=1, h, w) avec la formule de l'installe.
+        lot, _, canaux = latents.shape
+        hauteur = 2 * (int(kw["height"]) // (pipe.vae_scale_factor * 2))
+        largeur = 2 * (int(kw["width"]) // (pipe.vae_scale_factor * 2))
+        latents = latents.transpose(1, 2).reshape(
+            lot, canaux, 1, hauteur, largeur).to(vae.dtype)
+        # Dénormalisation de l'encodage VAE (installe :842-852).
+        latents_mean = (
+            torch.tensor(vae.config.latents_mean)
+            .view(1, vae.config.z_dim, 1, 1, 1)
+            .to(latents.device, latents.dtype)
+        )
+        latents_std = (
+            torch.tensor(vae.config.latents_std)
+            .view(1, vae.config.z_dim, 1, 1, 1)
+            .to(latents.device, latents.dtype)
+        )
+        latents = latents * latents_std + latents_mean
+        try:
+            image = vae.decode(latents, return_dict=False)[0][:, :, 0]
+        except torch.cuda.OutOfMemoryError:
+            print("[moteur] OOM pendant le décodage VAE : repli (tiling + "
+                  "libération des réserves CUDA), re-décodage SEUL (les "
+                  "steps ne sont pas refaits).")
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            if hasattr(vae, "enable_tiling"):
+                vae.enable_tiling()
+            image = vae.decode(latents, return_dict=False)[0][:, :, 0]
+        return pipe.image_processor.postprocess(image, output_type="pil")
 
     def _generer(self, prompt, prompt_negatif, largeur, hauteur, steps, cfg,
                 seed, nombre_images, on_progres=None, on_etape=None,
@@ -1514,7 +1559,7 @@ class Moteur:
             width=int(largeur),
             num_inference_steps=int(steps),
             num_images_per_prompt=int(nombre_images),
-            output_type="pil",
+            output_type="latent",
         )
 
         # ---- Scheduler : QwenImage21Pipeline.__call__ ne prend PAS d'argument

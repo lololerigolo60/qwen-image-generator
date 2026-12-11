@@ -8,24 +8,20 @@ import torch
 
 import moteur
 import telechargement
-from tests.conftest import FakePipeline
+from tests.conftest import FakePipeline, FauxVAEComplet
 
 
-class FauxVAE:
-    """VAE minimal : suffit aux getattr/hasattr du moteur ; trace enable_tiling
-    (ses parametres) et desactivation via use_tiling (le VAE reel de diffusers
-    n'a pas de disable_tiling : use_tiling est l'attribut direct)."""
-    use_tiling = False
+class FauxVAE(FauxVAEComplet):
+    """VAE complet (étape 10) plus le tracé des parametres passes a
+    enable_tiling (le VAE reel de diffusers n'a pas de disable_tiling :
+    use_tiling est l'attribut direct)."""
 
     def __init__(self):
+        super().__init__()
         self.params_tuiles = None  # derniers parametres passes a enable_tiling
 
-    @property
-    def tiling(self):
-        return self.use_tiling
-
     def enable_tiling(self, *args):
-        self.use_tiling = True
+        super().enable_tiling(*args)
         if args:
             self.params_tuiles = args
 
@@ -322,7 +318,8 @@ def test_generer_fonctionne_quand_le_pipe_rend_meta():
 class FauxPipelineOom(FakePipeline):
     """Pipeline dont les premiers appels lèvent un OOM CUDA : `oom` appels en
     échec, puis succès (oom=-1 : échec permanent). Simule l'épuisement de
-    VRAM au décodage VAE d'une grande résolution."""
+    VRAM pendant le débruitage d'une grande résolution (l'étape 10 a déplacé
+    le décodage hors du pipeline ; un OOM y revient par le débruitage)."""
 
     def __init__(self, vae=None, oom=1):
         super().__init__(vae=vae)
@@ -338,7 +335,7 @@ class FauxPipelineOom(FakePipeline):
 
 
 def test_generer_repli_tuiles_apres_oom():
-    """OOM au décodage VAE (2048x2048, même malgré le tiling forcé de
+    """OOM pendant le débruitage (2048x2048, même malgré le tiling forcé de
     _regler_tiling_vae, ex. fragmentation) : le moteur
     libère les réserves, active le tiling du VAE et retente UNE fois au
     lieu de tuer la génération ; la graine rendue reste reproductible."""
@@ -383,6 +380,34 @@ def test_generer_oom_toujours_present_leve_memoire_saturee():
         m.generer("chat", "", 2048, 2048, 2, 1.0, 5, 1)
 
     assert len(pipe.appels) == 2  # une tentative + une seule reprise
+
+
+class FauxVAEDecodeOom(FauxVAE):
+    """VAE dont le PREMIER décodage lève un OOM, puis réussit (étape 10)."""
+
+    def decode(self, latents, return_dict=False):
+        self.decode_attempts += 1
+        if self.decode_attempts == 1:
+            raise torch.cuda.OutOfMemoryError("oom au décodage simulé")
+        return [latents]
+
+
+def test_generer_oom_au_decodage_ne_refait_pas_les_steps():
+    """Etape 10 : le pipeline est appelé en latents puis décodé à part ; un
+    OOM PENDANT le décodage active le tiling et re-décode SEUL : le pipeline
+    (les steps) n'est pas rappelé, la graine rendue reste reproductible."""
+    m = moteur.Moteur({})
+    vae = FauxVAEDecodeOom()
+    pipe = FakePipeline(vae=vae)
+    m._pipe = pipe
+
+    res = m.generer("chat", "", 64, 64, 4, 1.0, 1234, 1)
+
+    assert len(res.images) == 1
+    assert len(pipe.appels) == 1       # les steps ne sont PAS refaits
+    assert vae.decode_attempts == 2    # le décodage est retenté une fois
+    assert vae.tiling is True          # le repli a activé le tiling
+    assert pipe.derniers_kwargs["output_type"] == "latent"
 
 
 def test_sauver_images_grave_la_seed_reelle(tmp_path):
