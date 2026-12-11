@@ -201,6 +201,65 @@ def _ecrire_log(texte):
         pass  # journaliser ne doit jamais faire planter l'application
 
 
+def _versions_installees():
+    """Versions python/torch/diffusers/transformers ; paquet absent ou
+    import raté -> note lisible (le diagnostic reste toujours possible)."""
+    import sys
+    versions = {"python": sys.version.split()[0]}
+    for nom in ("torch", "diffusers", "transformers"):
+        try:
+            module = importlib.import_module(nom)
+            versions[nom] = getattr(module, "__version__", "?")
+        except Exception:
+            versions[nom] = "non installé"
+    return versions
+
+
+def _info_gpu():
+    """Nom du GPU et VRAM totale ; état lisible si CUDA indisponible."""
+    try:
+        torch = _importer_torch()
+        if not torch.cuda.is_available():
+            return "aucun GPU CUDA"
+        libre, total = torch.cuda.mem_get_info()
+        return (f"{torch.cuda.get_device_name(0)} ; "
+                f"{total / 1024 ** 3:.1f} Go au total, "
+                f"{libre / 1024 ** 3:.1f} Go libres")
+    except Exception:
+        return "indisponible"
+
+
+def _texte_diagnostic(reglages, versions, gpu, memoire, chemin_log,
+                      nb_lignes=30):
+    """Construit le texte copié par « Copier le diagnostic » (étape 7).
+
+    Pure : aucune fenêtre Tk, aucun import lourd — les données sont
+    collectées par l'appelant. Les prompts utilisateur (prompt,
+    prompt_negatif) sont exclus du bloc réglages ; le texte se termine par
+    les `nb_lignes` dernières lignes d'erreurs.log (note si le fichier
+    est absent).
+    """
+    lignes = ["=== Diagnostic (generateur Qwen-Image 2.1) ===",
+              "Versions : " + " ; ".join(f"{k} {v}" for k, v in versions.items()),
+              f"GPU : {gpu}",
+              (f"VRAM : {memoire['alloue_go']:.1f} Go alloués, "
+               f"{memoire['reserve_go']:.1f} Go réservés, "
+               f"{memoire['libre_go']:.1f} Go libres") if memoire
+              else "VRAM : inconnue",
+              "Réglages :"]
+    for cle in sorted(reglages):
+        if cle not in ("prompt", "prompt_negatif"):
+            lignes.append(f"  {cle}: {reglages[cle]}")
+    lignes.append(f"{nb_lignes} dernières lignes d'erreurs.log :")
+    try:
+        with open(chemin_log, "r", encoding="utf-8", errors="replace") as f:
+            contenu = f.readlines()[-nb_lignes:]
+    except OSError:
+        contenu = ["(erreurs.log absent)"]
+    lignes.extend(l.rstrip("\n") for l in contenu)
+    return "\n".join(lignes)
+
+
 def _triton_disponible():
     """Triton importable ? Requisite par le « mode rapide » (torch.compile,
     D10/T0.8) ; sans lui la case est masquee dans l'interface."""
@@ -768,6 +827,12 @@ class Application(ctk.CTk):
             s_param, values=["(aucun serveur)"], width=280)
         self.option_modele_llm.pack(fill="x", padx=8)
 
+        # Étape 7 : diagnostic copiable pour le débogage (versions, GPU/VRAM,
+        # réglages sans le prompt, dernières lignes d'erreurs.log).
+        ctk.CTkButton(s_param, text="Copier le diagnostic",
+                      command=self._copier_diagnostic).pack(
+            anchor="w", padx=8, pady=(12, 8))
+
         self.case_tiling = ctk.CTkCheckBox(
             s, text="Tiling VRAM (VAE en morceaux)",
             command=lambda: self._sauver_config())
@@ -1000,6 +1065,21 @@ class Application(ctk.CTk):
         self.clipboard_clear()
         self.clipboard_append(seed)
         self._statut(f"Seed copiée : {seed}")
+
+    def _copier_diagnostic(self):
+        """Bouton « Copier le diagnostic » (étape 7) : versions, GPU/VRAM,
+        réglages SANS le prompt, 30 dernières lignes d'erreurs.log."""
+        try:
+            memoire = self.moteur.memoire()
+        except Exception:
+            memoire = None
+        texte = _texte_diagnostic(self._collecter_reglages(),
+                                  _versions_installees(), _info_gpu(),
+                                  memoire, _CHEMIN_LOG)
+        self.clipboard_clear()
+        self.clipboard_append(texte)
+        self._statut("Diagnostic copié dans le presse-papiers "
+                     "(à coller dans un rapport de bug).")
 
     def _verrouiller_seed(self):
         """Bouton : passe en seed fixée avec la valeur courante (ou la dernière)."""

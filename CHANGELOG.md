@@ -787,3 +787,19 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   « redefinition of unused » (les 2 « imported but unused » preexistants moteur.py:974 json /
   :1303 torch sont inchanges, cf. E3/E5) ; pytest 198 passed (167 + 31 cas parametres).
   Pas de point NON VERIFIE (test statique pur).
+- E7 (2026-12-11) : etape 7 (diagnostic copiable) -- bouton « Copier le diagnostic » en fin
+  d'onglet Parametres (`ui.py`) : versions python/torch/diffusers/transformers, GPU et VRAM,
+  reglages SANS le prompt, 30 dernieres lignes d'`erreurs.log`. Trois fonctions module
+  (`_versions_installees`, `_info_gpu`, `_texte_diagnostic`) + handler `_copier_diagnostic`
+  qui reutilise `_collecter_reglages` et `moteur.memoire()` ; `_texte_diagnostic` est pur
+  (aucun import lourd, testable sans fenetre Tk). Choix non evidents : `prompt` et
+  `prompt_negatif` exclus du bloc reglages (le prompt utilisateur n'a pas sa place dans un
+  rapport de bug) ; la rotation d'`erreurs.log` (`_TAILLE_LOG_MAX`) est deja verifiee par
+  le test existant `test_ecrire_log_rotue_a_un_megao` (D9) -- pas de double implementation ;
+  `_versions_installees`/`_info_gpu` non testes (imports lourds torch/diffusers/transformers,
+  le formateur `_texte_diagnostic` est le point de controle). Les API torch utilisees
+  (`mem_get_info`, `get_device_name`) sont celles deja rencontrees dans `moteur.memoire()`.
+  Gate : py_compile OK ; pyflakes aucune « redefinition of unused » (les 2 « imported but
+  unused » preexistants moteur.py:974 json / :1303 torch sont inchanges, cf. E3/E5) ;
+  pytest 200 passed (198 + 2 tests du formateur). Pas de point NON VERIFIE (aucune
+  generation reelle requise ; le clic presse-papiers est du Tk standard).

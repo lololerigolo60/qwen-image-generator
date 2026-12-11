@@ -1138,3 +1138,37 @@ def test_fond_apercu_damier_sombre_clair():
         (33, 33, 38), (245, 245, 245)}
     # Un choix inconnu retombe sur le fond sombre (comportement d'origine).
     assert ui._fond_apercu((8, 8), "inconnu").getpixel((0, 0)) == (33, 33, 38)
+
+
+# ------------------------- Etape 7 : diagnostic copiable
+
+def test_texte_diagnostic_sans_prompt_et_avec_log(tmp_path):
+    """Le texte copie : reglages presents sauf prompt/prompt_negatif,
+    versions et GPU visibles, 30 dernieres lignes d'erreurs.log seulement."""
+    import ui
+    log = tmp_path / "erreurs.log"
+    log.write_text("".join(f"ligne {i}\n" for i in range(40)), encoding="utf-8")
+    reglages = {"prompt": "un chat SECRET", "prompt_negatif": "flou SECRET",
+                "steps": 40, "seed": -1}
+    versions = {"python": "3.12.10", "torch": "2.5.1",
+                "diffusers": "0.36.0", "transformers": "4.57.1"}
+    memoire = {"alloue_go": 1.0, "reserve_go": 2.0, "libre_go": 3.0}
+    texte = ui._texte_diagnostic(reglages, versions, "GPU teste", memoire,
+                                 str(log))
+    assert "un chat SECRET" not in texte          # prompt exclu
+    assert "flou SECRET" not in texte             # prompt negatif exclu
+    assert "steps: 40" in texte and "seed: -1" in texte
+    assert "3.12.10" in texte and "GPU teste" in texte
+    assert "1.0 Go allou" in texte                # memoire GPU formatee
+    assert "ligne 39" in texte and "ligne 10" in texte  # 30 dernieres
+    assert "ligne 9" not in texte                 # plus vieilles exclues
+
+
+def test_texte_diagnostic_log_absent_verser_une_note(tmp_path):
+    """Log absent -> note lisible ; memoire None -> VRAM inconnue."""
+    import ui
+    texte = ui._texte_diagnostic({}, {"python": "3.12.10"}, "aucun GPU CUDA",
+                                 None, str(tmp_path / "rien.log"))
+    assert "(erreurs.log absent)" in texte
+    assert "VRAM : inconnue" in texte
+    assert "aucun GPU CUDA" in texte
