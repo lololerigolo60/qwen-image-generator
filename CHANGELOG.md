@@ -1023,3 +1023,21 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   2 « imported but unused » preexistants moteur.py :974 json / :1303
   torch, cf. E3/E5/E7) ; pytest 200 passed. Pas de point NON VERIFIE
   (deplacement verbatim, aucun comportement modifie).
+
+- E9 (2026-12-11) : Etape 9 du plan chronologique, verification du decodage
+  separe (etape de recherche, aucun code modifie). Lecture du fichier installe
+  .venv/Lib/site-packages/diffusers/pipelines/qwenimage21/pipeline_qwenimage21.py
+  (861 lignes, diffusers 0.43.0 installe, version verifiee via importlib.metadata).
+  Constats notes dans RECHERCHE.md §9 : (1) output_type="latent" EXISTE
+  (signature :528, docstring :577-578 « pil »/« np »/« pt »/« latent », branche
+  :837-838) : les latents bruts paquetés (B, 1, L, C) sont retournes tels quels,
+  sans de-paquetage ni dénormalisation ni vae.decode ; (2) dé-normalisation
+  avant vae.decode (:840-853) : _unpack_latents, cast vae.dtype, puis
+  latents * latents_std + latents_mean lus dans vae.config (forme 1, z_dim, 1, 1,
+  1), inverse exact de (x - mean) / std de l'encodage (:448), puis
+  vae.decode(...)[0][:, :, 0] (tranche Premiere image, tenseur 5D) et
+  postprocess. Le pipeline n'appelle jamais de tiling dans cette région.
+  Conséquences pour l'etape 10 notees §9.3. Gate : py_compile OK ; pyflakes
+  sans « redefinition of unused » nouvelle (les 2 « imported but unused »
+  preexistants moteur.py :974 json / :1303 torch, cf. E3/E5/E7) ; pytest 200
+  passed. Pas de point NON VERIFIE (tout lu dans le code installe).

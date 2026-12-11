@@ -557,3 +557,50 @@ génération conditionnée par image (`image=`), qui est la voie de T4.3.**
 - Blog : https://qwen.ai/blog?id=qwen-image-2.1
 - Versions PyPI (API `https://pypi.org/pypi/<paquet>/json`) : diffusers 0.43.0, torch 2.15.0,
   transformers 5.26.0, accelerate 1.16.0, safetensors 0.8.0, customtkinter 6.0.0, pillow 13.0.0, numpy 2.5.5
+## 9. Décodage séparé (11/12/2026, vérifié sur le code installe : diffusers 0.43.0)
+
+Fichier lu : `.venv/Lib/site-packages/diffusers/pipelines/qwenimage21/pipeline_qwenimage21.py`
+(861 lignes). Lignes citees ci-dessous = ce fichier installe.
+
+### 9.1 `output_type="latent"` existe-t-il ? OUI
+
+- Signature `__call__` : `output_type: str | None = "pil"` (ligne 528) ; docstring :
+  `Output format, "pil", "np", "pt" or "latent"` (lignes 577-578).
+- Branche (lignes 837-838) : `if output_type == "latent": image = latents` — les latents
+  bruts (paquetés, forme (B, 1, L, C) par `_pack_latents`, lignes 416-418) sont retournés
+  tels quels : ni dé-paquetage, ni dé-normalisation, ni `vae.decode`. Rendus dans
+  `QwenImagePipelineOutput(images=image)` (ligne 861).
+- L'app actuelle passe `output_type="pil"` (moteur.py ligne 1517).
+
+### 9.2 Quelle dé-normalisation avant `vae.decode` ? (lignes 840-853)
+
+Ordre exact du chemin `else` (tout sauf `"latent"`) :
+
+1. `latents = self._unpack_latents(latents, height, width, self.vae_scale_factor)` —
+   reconstruit (B, C, 1, H, W) depuis la séquence de tokens plate (`_unpack_latents`
+   lignes 421-426 ; le VAE compresse 16x spatialement, commentaire ligne 205).
+2. `latents = latents.to(self.vae.dtype)` (ligne 841).
+3. Dé-normalisation : `latents = latents * latents_std + latents_mean` (ligne 852), où
+   `latents_mean` / `latents_std` viennent de `self.vae.config.latents_mean` /
+   `latents_std`, remis en forme (1, z_dim, 1, 1, 1) (lignes 842-851). C'est l'inverse
+   exact de la normalisation d'encodage `(x - mean) / std` (ligne 448, chemin des images
+   de référence).
+4. `image = self.vae.decode(latents, return_dict=False)[0][:, :, 0]` (ligne 853) — le VAE
+   sort un tenseur 5D ; la tranche `[:, :, 0]` ne garde que la première image.
+5. `image = self.image_processor.postprocess(image, output_type=output_type)` (ligne 854).
+
+Le pipeline n'appelle JAMAIS de tiling dans cette région : `self.vae.decode` est un appel
+brut (ligne 853).
+
+### 9.3 Implications pour l'étape 10 (OOM sans refaire les steps)
+
+- Si l'app décoderait hors pipeline (latents via `output_type="latent"`), elle devrait
+  reproduire EXACTEMENT les points 2 à 5 de la §9.2 : cast `vae.dtype`, `* std + mean`
+  lus dans `vae.config`, tranche `[:, :, 0]`, postprocess. Une dé-normalisation absente
+  ou au mauvais endroit donne des images bruitées/délavées ; la tranche absente donne
+  une mauvaise forme.
+- Le tiling du décodage (étape 10) sera donc à faire côté application ou via le VAE
+  (API du VAE installé à vérifier à ce moment-là) ; le pipeline ne le fait pas.
+- Rappel croisé : `callback_on_step_end` existe et peut recevoir `latents`
+  (`callback_on_step_end_tensor_inputs`, ligne 532) — déjà noté §7.2, concernera
+  l'étape 13, pas l'étape 10.
