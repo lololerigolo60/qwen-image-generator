@@ -997,3 +997,49 @@ Gate : 220 passed ; pyflakes inchange (2 avertissements preexistants).
 ### Non vérifié
 - Dialogue fichier reel et ergonomie (ergonomie de selection au clic droit).
 - Export de tres nombreuses images (temps et memoire de l'assemblage).
+
+## §18 — Étape 19 : API vision (11/12/2026)
+
+### Vérifié (live, Ollama `http://localhost:11434`)
+1. `/api/tags` renvoie désormais des `capabilities` par modèle
+   (`completion`, `vision`, `tools`, `thinking`, `audio`, `embedding`) :
+   les modèles vision sont donc énumérables mécaniquement, jamais par noms
+   codés en dur (extension du ruling §6quater « la liste vient toujours de
+   l'endpoint »).
+2. `/api/chat` avec `images` — VERIFIE en live : `images: ["<base64>"]` est
+   un champ DU MESSAGE utilisateur, base64 brut (aucun préfixe
+   `data:image/png;base64,` requis), avec `stream:false`. PNG rouge 64x64
+   (244 caractères base64) vers `llava:7b-v1.6-vicuna-q2_K` : réponse
+   « The image is red. ». Forme de réponse identique au chat texte :
+   `message.content` (clés `content`/`role`) + `done`, `done_reason`,
+   `eval_count`, `total_duration`… Premier appel : 54,5 s (chargement du
+   modèle inclus) ; déchargé ensuite via `/api/generate` `keep_alive=0`
+   (HTTP 200) — `llm_local.liberer_memoire` fait déjà cet appel.
+3. Recensement local : 20 modèles installés, dont 10 vision —
+   `qwen3.5:9b`, `gemma4:12b`, `gemma4:31b`, `qwen3-vl:8b`, `qwen3-vl:30b`,
+   `minicpm-v:8b`, `mistral-small3.2:24b`, `llava:7b-v1.6-vicuna-q2_K`,
+   `orcarouter/Qwen3.8-27B-Uncensored:q5_K_M`,
+   `hf.co/InternScience/Sage-A1.5-Q4_K_M-GGUF:Q4_K_M`.
+
+### LM Studio — NON VERIFIE localement
+Port 1234 : connexion refusée (curl exit 7, code HTTP 000) — même état qu'au
+scout §6quater. Le format `image_url` (OpenAI-compatible) reste documenté
+mais invérifiable ici ; ruling inchangé : tolérer l'absence, Ollama d'abord,
+erreur claire si aucun serveur.
+
+### Rulings (préparent l'étape 20, `decrire_image`)
+- `discuter()` recevra un paramètre `images` optionnel (liste de base64 brut)
+  placé dans le message utilisateur : format Ollama vérifié en live. Sur le
+  repli OpenAI (`/v1/chat/completions`), les images iraient en parties
+  `image_url` — format NON verifie localement, à confirmer si un serveur
+  LM Studio apparaît.
+- Le choix du modèle vision passe par le filtre `capabilities` ⊇ `vision`
+  de `/api/tags`, jamais par un nom codé en dur.
+- Un premier appel vision charge le modèle (~55 s observés sur llava q2_K) :
+  l'UI doit afficher un statut avant l'appel et décharger la VRAM après
+  (`liberer_memoire` existe déjà).
+
+### Non vérifié
+- Comportement vision des 9 autres modèles (un seul modèle sondé).
+- Une vraie photographie (la sonde utilisait un carré rouge uni 64x64).
+- Le format `image_url` côté LM Studio (serveur absent).

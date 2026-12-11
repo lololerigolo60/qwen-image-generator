@@ -313,7 +313,12 @@ def test_lister_modeles_ignores_le_proxy(monkeypatch):
     monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
     monkeypatch.delenv("no_proxy", raising=False)
     try:
-        assert llm_local.lister_modeles(f"http://127.0.0.1:{port}") == []
+        # timeout elargi : sous la charge de la suite complete, le thread du
+        # serveur peut rester etoile plusieurs secondes (TimeoutError observe
+        # en lecture de la reponse) ; l'intention du test (requete directe,
+        # sans proxy) ne depend pas de la valeur.
+        assert llm_local.lister_modeles(f"http://127.0.0.1:{port}",
+                                        timeout=30) == []
         assert recu == ["/api/tags"]
     finally:
         serveur.shutdown()
