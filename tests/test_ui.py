@@ -572,7 +572,7 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         _statut=lambda m: None,
         _annulation_llm=threading.Event(),
         bouton_ameliorer=boutons, bouton_negatif=boutons,
-        bouton_modifier_llm=boutons,
+        bouton_modifier_llm=boutons, bouton_decrire=boutons,
         option_modele_llm=SimpleNamespace(get=lambda: "m1"),
         option_style_llm=SimpleNamespace(get=lambda: "réaliste"),
         case_traduire=SimpleNamespace(get=lambda: False),
@@ -580,6 +580,8 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         _etat_boutons=lambda *a: None,
         _thread_llm=lambda *a: None, _thread_negatif=lambda *a: None,
         _thread_modification=lambda *a: None,
+        _thread_description=lambda *a: None,
+        _historique_selection=-1, _entrees_galerie=[],
     )
 
 
@@ -942,6 +944,85 @@ def test_demarrer_modification_exige_des_instructions(monkeypatch):
     ui.Application._demarrer_modification(app)
     assert len(_FauxThreadLLM.lances) == 1
     assert app._llm_occupe is True
+
+
+# ------------------------- Etape 20 : « Décrire » l'image selectionnee (vision)
+
+def test_thread_description_poste_proposition_et_libre_vram(monkeypatch):
+    """Le thread « Décrire » : decrire_image sur le chemin de l'image
+    selectionnee, puis decharge la VRAM (ruling RECHERCHE section 18 : le
+    modele vision charge ne doit pas rester en memoire) ; le resultat part
+    en llm_resultat (apercu avant/apres existant), jamais d'ecrasement."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    appels = []
+
+    def _faux_decrire(image, **k):
+        appels.append(image)
+        assert k.get("annulation") is app._annulation_llm
+        return "un chat gris"
+
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "decrire_image", _faux_decrire)
+    monkeypatch.setattr(llm_local, "liberer_memoire",
+                        lambda url, **k: appels.append("libere"))
+
+    ui.Application._thread_description(app, "a.png", "prompt avant")
+
+    assert appels == ["a.png", "libere"]
+    assert app.file.get_nowait() == ("llm_resultat", "prompt avant",
+                                     "un chat gris")
+    assert app.file.empty()
+
+
+def test_thread_description_erreur_llm_message_clair(monkeypatch):
+    """LlmError de decrire_image (modele vision absent, image illisible) :
+    message clair en file, et la VRAM est quand meme dechargee (finally)."""
+    import llm_local
+    import ui
+
+    app = _faux_app_llm()
+    libere = []
+
+    def _absent(*a, **k):
+        raise llm_local.LlmError("Aucun modele avec la capacite « vision ».")
+
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "decrire_image", _absent)
+    monkeypatch.setattr(llm_local, "liberer_memoire",
+                        lambda url, **k: libere.append(url))
+
+    ui.Application._thread_description(app, "a.png", "prompt avant")
+
+    assert libere == ["http://x"]
+    assert app.file.get_nowait() == ("llm_erreur",
+                                     "Aucun modele avec la capacite « vision ».")
+
+
+def test_demarrer_description_exige_une_selection(monkeypatch):
+    """Garde « Décrire » : aucune image selectionnee -> statut, pas de
+    thread ; avec une selection -> thread lance (chemin + prompt avant en
+    instantané, aucun widget lu dans le thread)."""
+    import ui
+
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    statuts = []
+    app._statut = statuts.append
+
+    ui.Application._demarrer_description(app)
+    assert _FauxThreadLLM.lances == []
+    assert statuts and "galerie" in statuts[-1].lower()
+
+    app._historique_selection = 0
+    app._entrees_galerie = [{"chemin": "a.png"}]
+    ui.Application._demarrer_description(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert app._llm_occupe is True
+    assert _FauxThreadLLM.lances[0][0] == "a.png"  # instantané du chemin
 
 
 # --------------------------------- boutons « … » des modeles personnalises

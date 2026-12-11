@@ -324,6 +324,112 @@ def test_lister_modeles_ignores_le_proxy(monkeypatch):
         serveur.shutdown()
 
 
+# ------------------------------------- etape 20 : « Décrire » (modèle vision)
+
+def test_systeme_description_existe():
+    """Etape 20 : le systeme de description d'image existe, substantiel, avec
+    la regle de sortie commune aux autres prompts systeme."""
+    import llm_local
+
+    assert len(llm_local.SYSTEME_DESCRIPTION) > 50
+    assert "describe" in llm_local.SYSTEME_DESCRIPTION.lower()
+    assert llm_local.SYSTEME_DESCRIPTION.endswith(llm_local._REGLE_SORTIE)
+
+
+def test_discuter_avec_images_ollama():
+    """Format VERIFIE en live (RECHERCHE section 18) : le base64 brut des
+    images voyage dans le message user ("images"), cote a cote du texte."""
+    import llm_local
+
+    with _Serveur({"/api/chat": (200, {"message": {"content": "ok"}})}) as s:
+        r = llm_local.discuter(s.url, "m", "sys", "usr", images=["QUJD"],
+                               timeout=5)
+    assert r == "ok"
+    user = s.corps_recus[0]["messages"][1]
+    assert user["images"] == ["QUJD"] and user["content"] == "usr"
+
+
+def test_discuter_images_repli_openai_erreur():
+    """Le repli OpenAI ne connait pas le format d'images (NON VERIFIE,
+    RECHERCHE section 18) : erreur claire plutot qu'une description d'une
+    image jamais envoyee."""
+    import llm_local
+
+    routes = {"/v1/chat/completions": (200,
+                                       {"choices": [{"message": {"content": "x"}}]})}
+    with _Serveur(routes) as s:
+        with pytest.raises(llm_local.LlmError):
+            llm_local.discuter(s.url, "m", "sys", "usr", images=["QUJD"],
+                               timeout=5)
+
+
+def _faux_png(tmp_path):
+    p = tmp_path / "img.png"
+    p.write_bytes(b"\x89PNG\r\n\x1a\nfaux-contenu")
+    return str(p)
+
+
+_ROUTES_VISION = {
+    "/api/tags": (200, {"models": [
+        {"name": "texte-gros", "size": 30, "capabilities": ["completion"]},
+        {"name": "vision-gros", "size": 20, "capabilities": ["vision"]},
+        {"name": "vision-petit", "size": 2,
+         "capabilities": ["vision", "completion"]}]}),
+    "/api/chat": (200, {"message": {"content": "un chat gris"}}),
+}
+
+
+def test_decrire_image_petit_modele_vision_et_base64(tmp_path):
+    """Selection mecanique du modele vision (capabilities, jamais un nom code
+    en dur) : le plus PETIT eligibe — le 1er de /api/tags peut faire 20-30
+    Go (RECHERCHE sections 18-19). L'image part en base64 brut."""
+    import base64
+
+    import llm_local
+
+    with _Serveur(_ROUTES_VISION) as s:
+        r = llm_local.decrire_image(_faux_png(tmp_path), url=s.url, timeout=5)
+    assert r == "un chat gris"
+    corps = s.corps_recus[0]
+    assert corps["model"] == "vision-petit"
+    avec_fichier = open(_faux_png(tmp_path), "rb").read()
+    assert corps["messages"][1]["images"] == [
+        base64.b64encode(avec_fichier).decode("ascii")]
+
+
+def test_decrire_image_sans_url_resout_le_serveur(monkeypatch, tmp_path):
+    """Signature du plan : decrire_image(image) ; url=None resout le serveur
+    (resoudre_serveur lu sur le module au moment de l'appel)."""
+    import llm_local
+
+    appeles = []
+    with _Serveur(_ROUTES_VISION) as s:
+        def _faux_resoudre(*a, **k):
+            appeles.append(a)
+            return s.url
+
+        monkeypatch.setattr(llm_local, "resoudre_serveur", _faux_resoudre)
+        assert llm_local.decrire_image(_faux_png(tmp_path), timeout=5) == \
+            "un chat gris"
+    assert appeles  # resoudre_serveur a ete appele (signature du plan)
+
+
+def test_decrire_image_aucun_modele_vision_erreur(tmp_path):
+    """Aucun modele « vision » installe : erreur claire (jamais un modele
+    texte charge par defaut) ; idem pour un serveur sans /api/tags (les
+    capacites sont illisibles — LM Studio, NON VERIFIE)."""
+    import llm_local
+
+    sans_vision = {"/api/tags": (200, {"models": [{"name": "t", "size": 1}]})}
+    with _Serveur(sans_vision) as s:
+        with pytest.raises(llm_local.LlmError) as exc:
+            llm_local.decrire_image(_faux_png(tmp_path), url=s.url, timeout=5)
+    assert "vision" in str(exc.value)
+    with _Serveur({}) as s:
+        with pytest.raises(llm_local.LlmError):
+            llm_local.decrire_image(_faux_png(tmp_path), url=s.url, timeout=5)
+
+
 # ------------------------------------------------------------ liberer_memoire
 
 def test_liberer_memoire_decharge_chaque_modele_charge():

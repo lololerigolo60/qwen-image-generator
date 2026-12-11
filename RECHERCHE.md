@@ -1043,3 +1043,61 @@ erreur claire si aucun serveur.
 - Comportement vision des 9 autres modèles (un seul modèle sondé).
 - Une vraie photographie (la sonde utilisait un carré rouge uni 64x64).
 - Le format `image_url` côté LM Studio (serveur absent).
+
+## §19 — Étape 20 : « Décrire » (vision) (11/12/2026)
+
+### Vérifié (live, sondes `curl` du 11/12/2026)
+- `/api/tags` : clés d'une entrée modèle = `capabilities`, `details`,
+  `digest`, `model`, `modified_at`, `name`, `size` — le champ `size`
+  (octets) EXISTE et se lit.
+- 20 modèles installés, dont 10 avec la capacité « vision ».
+- Le PREMIER de la liste (qwen4-35b-abliterated-optimized:latest) fait
+  33 102 036 961 octets (~33 Go) : ne jamais prendre le premier modèle,
+  ni un nom codé en dur.
+- Rappels §18 (déjà vérifiés en live) : `/api/chat` accepte
+  `"images": ["<base64 brut>"]` dans le message user, `stream: false` ;
+  premier appel vision ≈ 55 s (chargement du modèle) ; déchargement via
+  `/api/generate` `keep_alive: 0`.
+
+### Rulings (implémentés, tests RED→GREEN)
+- `decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None)` :
+  chemin local, stdlib uniquement (base64 + `open`, pas de PIL).
+  `url=None` → `resoudre_serveur()` (signature du plan).
+- Choix du modèle vision MÉCANIQUE (`_modeles_vision`) : `/api/tags`,
+  filtre `"vision" in (capabilities or [])`, tri `(size, name)` croissant,
+  premier retenu. Aucun modèle vision → LlmError ; `/api/tags` en 404
+  (LM Studio) → LlmError (capacités illisibles).
+- `discuter(..., images=None)` : images base64 brut dans `messages[1]`
+  (format Ollama vérifié §18) ; repli OpenAI AVEC images → LlmError
+  (format NON vérifié — jamais décrire une image jamais envoyée).
+- UI : bouton « Décrire » dans la galerie (`ligne_actions`, après
+  « Variation »), `_demarrer_description` / `_thread_description` dans
+  PrompteurMixin ; sélection obligatoire (`_historique_selection`,
+  précédent `_variation_selection`, étape 15).
+- Le résultat repasse par l'événement `llm_resultat` EXISTANT (avant =
+  prompt au clic, après = description) → aperçu avant/après + « Appliquer »,
+  JAMAIS d'écrasement direct. Aucun changement dans ui.py.
+- VRAM déchargée après l'appel vision dans le `finally` du thread
+  (`liberer_memoire`, ruling §18) ; `_fin_llm` réactive `bouton_decrire`.
+- `SYSTEME_DESCRIPTION` sur le patron `_REGLE_SORTIE` (comme les autres
+  prompts système) ; message user minimal (« Describe this image. »).
+
+### Test
+- 6 tests doubles `_Serveur` (tests/test_llm_local.py) + 3 tests UI
+  (tests/test_ui.py) = 229 passed (220 + 9). Gate : py_compile 0,
+  pyflakes (2 avis préexistants moteur.py), pytest 229.
+
+### Non vérifié
+- La description réelle par un modèle vision : la forme d'API est prouvée
+  en live (§18, llava) mais un vrai appel rechargerait un modèle de
+  plusieurs Go (~1 min) ; non rejoué à l'étape 20.
+- Les 9 autres modèles vision, LM Studio (serveur absent).
+
+### Flakiness observé (non lié à l'étape 20)
+- `test_comparer_selection_garde_puis_ouverture` (construit une vraie
+  `ui.Application`) échoue parfois avec `_tkinter.TclError: invalid command
+  name "tcl_findLibrary"` quand il tourne EN MÊME TEMPS chargé que
+  tests/test_llm_local.py : reproduit 2 fois sur 3 en combiné, jamais seul,
+  jamais dans la gate complète (229 passed clean). Même famille que le
+  flake timeout de l'étape 19. La gate reste l'arbitre ; ne pas chercher
+  de régression côté étape 20 (aucun Tk dans ces tests).

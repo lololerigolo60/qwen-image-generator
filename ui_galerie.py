@@ -147,6 +147,12 @@ class GalerieMixin:
         ctk.CTkButton(ligne_actions, text="Variation (réf. édition)", height=26,
                       command=self._variation_selection,
                       ).pack(side="left", padx=(0, 6))
+        # Etape 20 : « Décrire » l'image selectionnee avec un modele vision
+        # local ; la proposition passe par l'apercu avant/apres du prompteur.
+        self.bouton_decrire = ctk.CTkButton(ligne_actions, text="Décrire",
+                                            height=26,
+                                            command=self._demarrer_description)
+        self.bouton_decrire.pack(side="left", padx=(0, 6))
         # Etape 17 : comparateur A/B (image selectionnee = A, fichier choisi
         # en dialogue = B) : zoom synchronise et curseur de revelation.
         ctk.CTkButton(ligne_actions, text="Comparateur A/B", height=26,

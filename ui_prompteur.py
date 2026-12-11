@@ -295,6 +295,65 @@ class PrompteurMixin:
         except llm_local.LlmError as exc:
             self.file.put(("llm_erreur", str(exc)))
 
+    # ------------------------------------- etape 20 : « Décrire » (vision)
+
+    def _demarrer_description(self):
+        """Bouton « Décrire » (galerie) : décrit l'image sélectionnée (dernier
+        clic) avec un modèle vision local. Mêmes gardes que les autres
+        opérations LLM + sélection obligatoire ; le résultat passe par
+        l'aperçu avant/après existant (llm_resultat), jamais d'écrasement
+        direct du prompt."""
+        numero = self._historique_selection
+        if not 0 <= numero < len(self._entrees_galerie):
+            self._statut("Cliquez d'abord une image de la galerie.")
+            return
+        if self._occupe:
+            self._statut("Prompteur IA : opération en cours, réessayez après.")
+            return
+        if self._llm_occupe:
+            self._statut("Prompteur IA : opération déjà en cours.")
+            return
+        self._llm_occupe = True
+        # Pas de partage VRAM pendant le LLM vision (même garde que le
+        # reste du prompteur) ; le premier appel peut charger le modèle (~1 min).
+        self._etat_boutons(True)
+        self._annulation_llm.clear()
+        self.bouton_decrire.configure(state="disabled")
+        self._statut("Prompteur IA : description de l'image (le premier "
+                     "appel peut charger le modèle vision, ~1 min)…")
+        threading.Thread(
+            target=self._thread_description,
+            args=(self._entrees_galerie[numero]["chemin"],
+                  self.texte_prompt.get("1.0", "end").strip(),
+                  self._reglages.get("llm_serveur", "")),
+            daemon=True).start()
+
+    def _thread_description(self, chemin, prompt_avant, serveur=""):
+        """Thread : decrire_image vers le modèle vision éligible ; la VRAM
+        est déchargée ensuite (ruling RECHERCHE section 18 : le modèle chargé
+        ne doit pas rester en mémoire). Mêmes règles que _thread_modification
+        (aucun widget lu, file uniquement, annulation vérifiée) ; poste
+        llm_resultat pour réutiliser l'aperçu avant/après et « Appliquer »."""
+        url = None
+        try:
+            url = llm_local.resoudre_serveur(serveur, timeout=3)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            texte = llm_local.decrire_image(
+                chemin, url=url, annulation=self._annulation_llm)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            self.file.put(("llm_resultat", prompt_avant, texte))
+        except llm_local.LlmAnnulee:
+            self.file.put(("llm_annule",))
+        except llm_local.LlmError as exc:
+            self.file.put(("llm_erreur", str(exc)))
+        finally:
+            if url is not None:
+                llm_local.liberer_memoire(url)  # best effort, ne lève jamais
+
     def _fin_llm(self):
         """Remet les boutons du prompteur à l'état normal (toujours appelé).
         Un seul message terminal par opération (l'état occupé partagé interdit
@@ -305,6 +364,7 @@ class PrompteurMixin:
         self.bouton_ameliorer.configure(state="normal")
         self.bouton_negatif.configure(state="normal")
         self.bouton_modifier_llm.configure(state="normal")
+        self.bouton_decrire.configure(state="normal")
 
     def _afficher_apercu_llm(self, avant, apres):
         """Aperçu avant/après du prompteur avec bouton « Appliquer »."""

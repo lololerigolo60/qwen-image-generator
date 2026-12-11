@@ -10,6 +10,7 @@ l'utilisateur (onglet « Prompteur IA » de qwen_gui.py, STYLE_NODE_IDS) :
 voir RECHERCHE.md §6quater. Règle de sortie reprise du nœud 492 :
 « give only the prompt, no categories, no titles ».
 """
+import base64
 import json
 import urllib.error
 import urllib.request
@@ -105,6 +106,13 @@ SYSTEME_MODIFICATION = (
     "change instructions. Apply ONLY the requested changes: return the FULL "
     "prompt, every unchanged part verbatim, with the requested elements "
     "modified or added. Add nothing that was not asked for.\n"
+    + _REGLE_SORTIE)
+
+# Etape 20 : description d'une image par un modèle vision local.
+SYSTEME_DESCRIPTION = (
+    "The user sends you ONE image. Describe it as a text-to-image prompt: "
+    "subject, pose, composition, lighting, materials, colours and style — "
+    "only concrete visual elements visible in the image.\n"
     + _REGLE_SORTIE)
 
 
@@ -212,17 +220,23 @@ def liberer_memoire(url, timeout=DELAI_LISTE):
 
 
 def discuter(url, modele, systeme, utilisateur, timeout=DELAI_CHAT,
-             annulation=None):
+             annulation=None, images=None):
     """Un échange system+user vers le LLM local ; renvoie le texte produit.
     Format Ollama (/api/chat) ; repli OpenAI (/v1/chat/completions) si 404.
     `annulation` (threading.Event) est vérifiée AVANT l'envoi : urllib n'est
     pas interruptible en cours d'appel — l'appelant revérifie après le retour.
-    LlmAnnulee si déjà annulé ; LlmError sinon (réseau, HTTP, réponse vide)."""
+    LlmAnnulee si déjà annulé ; LlmError sinon (réseau, HTTP, réponse vide).
+    Etape 20 — `images` : base64 BRUT par image, dans le message user
+    (format Ollama vérifié en live, RECHERCHE section 18). Le repli OpenAI
+    ignore les images : LlmError plutôt qu'une description d'une image
+    jamais envoyée (format OpenAI NON vérifié)."""
     if annulation is not None and annulation.is_set():
         raise LlmAnnulee("Requête LLM annulée.")
     base = url.rstrip("/")
     messages = [{"role": "system", "content": systeme},
                 {"role": "user", "content": utilisateur}]
+    if images:
+        messages[1]["images"] = list(images)
     try:
         try:
             donnees = _post(base + "/api/chat",
@@ -232,6 +246,11 @@ def discuter(url, modele, systeme, utilisateur, timeout=DELAI_CHAT,
         except urllib.error.HTTPError as exc:
             if exc.code != 404:
                 raise LlmError(f"Serveur {url} : erreur HTTP {exc.code}.") from exc
+            if images:
+                raise LlmError(
+                    "Vision : ce serveur ne connaît pas /api/chat ; le "
+                    "format d'images OpenAI n'est pas vérifié "
+                    "(RECHERCHE section 18).") from exc
             donnees = _post(base + "/v1/chat/completions",
                             {"model": modele, "messages": messages}, timeout)
             choix = donnees.get("choices") or [{}]
@@ -242,3 +261,53 @@ def discuter(url, modele, systeme, utilisateur, timeout=DELAI_CHAT,
     if not texte:
         raise LlmError(f"Réponse vide du modèle « {modele} ».")
     return texte
+
+
+# ------------------------------------------- etape 20 : « Décrire » (vision)
+
+def _modeles_vision(url, timeout=DELAI_LISTE):
+    """Modèles éligibles à la vision sur le serveur Ollama : ceux dont
+    /api/tags annonce la capacité « vision » (jamais un nom codé en dur —
+    RECHERCHE sections 18-19), triés du plus PETIT au plus gros (nom à
+    taille égale : ordre déterministe). Le plus petit d'abord : le premier
+    de la liste peut faire 20-30 Go, inutile pour décrire une image.
+    LlmError si /api/tags absent (capacités illisibles, ex. LM Studio)."""
+    base = url.rstrip("/")
+    try:
+        donnees = _get(base + "/api/tags", timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise LlmError(
+                "Vision : serveur sans /api/tags (capacités illisibles) ; "
+                "seul Ollama est vérifié pour décrire des images "
+                "(RECHERCHE section 18).") from exc
+        raise LlmError(f"Serveur {url} : erreur HTTP {exc.code}.") from exc
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise LlmError(f"Serveur LLM injoignable ({url}) : {exc}") from exc
+    eligibles = [m for m in donnees.get("models", [])
+                 if m.get("name")
+                 and "vision" in (m.get("capabilities") or [])]
+    if not eligibles:
+        raise LlmError("Aucun modèle avec la capacité « vision » n'est "
+                       "installé sur le serveur.")
+    return sorted(eligibles,
+                  key=lambda m: (m.get("size") or 0, m["name"]))
+
+
+def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None):
+    """Etape 20 : décrit une image (chemin local) en texte prêt à servir de
+    prompt. Stdlib uniquement : le fichier est lu et envoyé en base64 brut
+    (format Ollama vérifié en live, RECHERCHE section 18). Le modèle vision
+    est choisi mécaniquement (_modeles_vision, le plus petit éligible) ;
+    `url` non fournie : résolution par resoudre_serveur."""
+    if url is None:
+        url = resoudre_serveur()
+    try:
+        with open(image, "rb") as f:
+            brut = f.read()
+    except OSError as exc:
+        raise LlmError(f"Image illisible ({image}) : {exc}.") from exc
+    modele = _modeles_vision(url)[0]["name"]
+    return discuter(url, modele, SYSTEME_DESCRIPTION, "Describe this image.",
+                    timeout=timeout, annulation=annulation,
+                    images=[base64.b64encode(brut).decode("ascii")])
