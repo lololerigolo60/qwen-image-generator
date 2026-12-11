@@ -1207,3 +1207,42 @@ def test_apercu_etape_tous_n_pas_et_heun():
     for i in range(10):
         cb3(pipe, i, 0, {"latents": latents})
     assert recu3 == []
+
+# ------------------------- Etape 14 : generation conditionnee par reference
+
+def test_taille_sortie_reference_arrondi_au_multiple_de_32():
+    """Format de la DERNIERE reference, arrondi inferieur au multiple de 32
+    (pipeline installe :640-642, vae_scale_factor=16), plancher a 32 px."""
+    from PIL import Image
+    assert moteur.taille_sortie_reference(
+        [Image.new("RGB", (100, 70)), Image.new("RGB", (65, 50))]) == (64, 32)
+    assert moteur.taille_sortie_reference(
+        [Image.new("RGB", (1024, 1024))]) == (1024, 1024)
+    assert moteur.taille_sortie_reference([Image.new("RGB", (10, 5))]) == (32, 32)
+
+
+def test_generer_avec_images_reference():
+    """images_ref : envoyees au pipeline en `image=` ; height/width explicites
+    = derniere reference arrondie a 32 (y compris par image en mode
+    seed_par_image) ; sans reference, aucune cle `image` (avant d'origine)."""
+    from PIL import Image
+    m = moteur.Moteur({})
+    pipe = FakePipeline()
+    m._pipe = pipe
+    refs = [Image.new("RGB", (100, 70)), Image.new("RGB", (65, 50))]
+
+    m.generer("instruction", "", 512, 512, 4, 1.0, 42, 1, images_ref=refs)
+    kw = pipe.derniers_kwargs
+    assert kw["prompt"] == "instruction"
+    assert kw["image"] == refs
+    assert kw["height"] == 32 and kw["width"] == 64  # 65->64, 50->32
+
+    # seed_par_image : un appel par image, chacun avec les memes references.
+    m.generer("instruction", "", 512, 512, 2, 1.0, 7, 2,
+              seed_par_image=True, images_ref=refs)
+    assert len(pipe.appels) == 3
+    assert all(a["image"] == refs and a["height"] == 32 for a in pipe.appels[1:])
+
+    # Sans reference : pas de cle `image` (regression du chemin d'origine).
+    m.generer("chat", "", 64, 64, 1, 1.0, 1, 1)
+    assert "image" not in pipe.derniers_kwargs

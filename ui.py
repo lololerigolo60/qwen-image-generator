@@ -61,6 +61,10 @@ from ui_parametres import ParametresMixin
 # Etape 8f : onglet Génération et threads (ui_generation.py).
 from ui_generation import GenerationMixin
 
+# Etape 14 : onglet Édition, génération conditionnée par images de référence
+# (ui_edition.py).
+from ui_edition import EditionMixin
+
 # Dossier du script + fichier de log des erreurs inattendues (à côté du script).
 _DOSSIER = os.path.dirname(os.path.abspath(__file__))
 _CHEMIN_LOG = os.path.join(_DOSSIER, "erreurs.log")
@@ -176,7 +180,7 @@ _TAILLE_APERCU = 420
 SCHEDULEURS = ["euler", "beta", "euler_stochastique", "euler_animate", "heun"]
 
 
-class Application(GenerationMixin, ParametresMixin, GalerieMixin, FileMixin, PrompteurMixin, ctk.CTk):
+class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, FileMixin, PrompteurMixin, ctk.CTk):
     """Fenêtre principale : réglages, génération en thread, aperçu, historique."""
 
     def __init__(self):
@@ -252,10 +256,12 @@ class Application(GenerationMixin, ParametresMixin, GalerieMixin, FileMixin, Pro
         onglets.pack(fill="both", expand=True)
         s = ctk.CTkScrollableFrame(onglets.add("Génération"), corner_radius=0)
         s_param = ctk.CTkScrollableFrame(onglets.add("Paramètres"), corner_radius=0)
+        s_edition = ctk.CTkScrollableFrame(onglets.add("Édition"), corner_radius=0)
         # Sans ce pack(), la frame enveloppante interne du CTkScrollableFrame
         # reste sans gestionnaire de géométrie : les pages d'onglets sont vides.
         s.pack(fill="both", expand=True)
         s_param.pack(fill="both", expand=True)
+        s_edition.pack(fill="both", expand=True)
         self.schede = s
         self.schede_param = s_param
 
@@ -265,6 +271,10 @@ class Application(GenerationMixin, ParametresMixin, GalerieMixin, FileMixin, Pro
 
         # Etape 8e : widgets de l'onglet Paramètres (ui_parametres.py).
         self._construire_zone_parametres(s_param)
+
+        # Etape 14 : onglet Édition (ui_edition.py) : images de référence +
+        # instruction ; la génération repasse par _demarrer_generation.
+        self._construire_zone_edition(s_edition)
 
         # Etape 8d : colonne droite, apercu + galerie + historique (ui_galerie.py).
         self._construire_zone_galerie()
@@ -399,6 +409,11 @@ class Application(GenerationMixin, ParametresMixin, GalerieMixin, FileMixin, Pro
     def _etat_boutons(self, occupe):
         self.bouton_generer.configure(state="disabled" if occupe else "normal")
         self.bouton_annuler.configure(state="normal" if occupe else "disabled")
+        # Etape 14 : l'onglet Édition a son propre bouton de génération
+        # (ui_edition.py) ; getattr par sécurité d'ordre de construction.
+        btn_edition = getattr(self, "bouton_edition", None)
+        if btn_edition is not None:
+            btn_edition.configure(state="disabled" if occupe else "normal")
 
     # ------------------------------------------------------------ erreurs / fermeture
 

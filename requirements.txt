@@ -30,6 +30,9 @@ safetensors==0.8.0
 numpy==2.5.5
 pillow==13.0.0
 customtkinter==6.0.0
+# tkinterdnd2 : glisser-déposer de l'onglet Édition (étape 14) ; wrapper pur
+# Python de l'extension tkdnd (OLE2 sous Windows). Version vérifiée installée.
+tkinterdnd2==0.7.0
 huggingface_hub==2.6.0
 # scipy: REQUIRED when the "beta" scheduler is selected (moteur.py builds
 # FlowMatchEulerDiscreteScheduler with use_beta_sigmas=True; diffusers then

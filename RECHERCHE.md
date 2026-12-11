@@ -789,3 +789,56 @@ du scheduler (fallback `steps` si le scheduler n'est pas joignable) :
   (paramètres par défaut `None`/`0`). Cohérent avec §11.3 (l'alerte VRAM
   est également réservée au bouton principal) ; le même câblage suffirait
   si un jour on le veut.
+
+## §13 Étape 14 : édition par images de référence (11/12/2026, vérifié sur le code installé)
+
+### Vérification de `image=` (relecture fraîche du pipeline installé 0.43.0)
+- `QwenImage21Pipeline.__call__` accepte `image: PipelineImageInput | None`
+  (pipeline_qwenimage21.py:514) ; les images sont normalisées en liste de PIL
+  (:610-629 ; listes imbriquées/latents rejetés par ValueError).
+- Taille : `calculate_dimensions(output_resolution², ratio de image[-1])`
+  (:630-632) PUIS `height = height or calculated_height` / `width = width or
+  calculated_width` (:633-636) → des height/width EXPLICITES priment sur la
+  déduction du pipeline ; sinon repli sur output_resolution (:635-636).
+- Arrondi : `multiple_of = vae_scale_factor * 2` (vae_scale_factor=16, :207)
+  → multiple de 32, arrondi INFÉRIEUR (`w // m * m`, :640-642) ; check_inputs
+  exige la divisibilité (:396-398).
+- Les images conditionnelles sont redimensionnées INDIVIDUELLEMENT (~1 MPx,
+  ratio propre, :657-672) → indépendantes de la taille de sortie ; img_shapes
+  par image (cf. §7.3).
+
+### Décisions
+- **Ruling : taille calculée côté app** (`moteur.taille_sortie_reference`,
+  arrondi inférieur au multiple de 32, plancher 32 px) et passée en
+  height/width explicites + `image=` — exactement la règle du pipeline
+  (donc identique à sa propre déduction), déterministe, et garde
+  `_decoder_latents`/aperçu cohérents. Coût si le multiple du pipeline
+  changeait : l'app suit la constante `_MULTIPLE_TAILLE_PX`.
+- **Ruling : l'instruction devient le prompt** (`prompt_force` ré-appliqué
+  APRÈS les DEUX collectes de `_demarrer_generation`, ui_generation.py : la
+  seconde écraserait sinon) → gravé dans config.json et l'historique.
+  Accepté : métadonnées/historique cohérents (précédent `_reglages_depuis_meta`).
+  Coût si indésirable : le champ prompt de l'onglet Génération porte la
+  dernière instruction d'édition.
+- **Ruling : `images_ref` voyage hors du dict de réglages** (3e argument du
+  thread de génération) : `configuration.sauver` persiste ce dict et des
+  PIL.Image n'y sont pas sérialisables en JSON.
+- ETA et alerte VRAM en mode édition : estimées depuis les dimensions du
+  widget Génération, pas la taille déduite de la référence — approximation
+  cosmétique assumée, pas recâblée.
+- tkinterdnd2 0.7.0 (installé, ajouté à requirements.txt) : `require()` vit
+  dans le sous-module `TkinterDnD`, PAS réexporté par `__init__.py` (qui ne
+  contient que les constantes + Tk) ; appelé sur la racine CTk dans
+  `_construire_zone_edition` — motif documenté pour les frameworks à racine
+  propre (TkinterDnD.py:301-316). Import dur dans ui_edition.py (pattern
+  RuntimeError identique à ui_parametres.py ; lancer.bat installe
+  requirements.txt à chaque lancement).
+- Plafond de 3 images et extensions {.png,.jpg,.jpeg,.webp,.bmp} : décision
+  UI uniquement (`_NB_MAX`, `_EXTENSIONS`) ; le moteur n'impose aucune limite.
+
+### Non vérifié
+- Effet visuel réel d'une génération conditionnée (règle permanente : pas de
+  génération réelle en dev) → NON VÉRIFIÉ dans CHANGELOG.
+- Glisser-déposer réel (fenêtre Windows + OLE2) : le câblage s'exécute bien
+  (le test d'interface instancie Application et enregistre les cibles de
+  dépôt), mais un dépôt réel de fichiers ne peut pas être simulé en test.

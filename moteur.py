@@ -137,6 +137,24 @@ def avertissement_vram(reglages):
     return message, resolution_suggeree(largeur, hauteur, r, budget)
 
 
+# Etape 14 : multiple des cotes du pipeline Qwen-Image 2.1 : vae_scale_factor
+# (16, pipeline installe :207) x 2. Le pipeline arrondi lui-meme height/width a
+# ce multiple (:640-642) et check_inputs exige la divisibilite (:396-398).
+_MULTIPLE_TAILLE_PX = 32
+
+
+def taille_sortie_reference(images):
+    """(largeur, hauteur) d'une generation conditionnee par des images de
+    reference (etape 14) : format de la DERNIERE image, arrondi INFERIEUR au
+    multiple de 32 (identique au pipeline), plancher 32 px (images tres
+    petites). RECHERCHE.md §7.3/§13."""
+    w, h = images[-1].size
+    return (max(_MULTIPLE_TAILLE_PX,
+                int(w) // _MULTIPLE_TAILLE_PX * _MULTIPLE_TAILLE_PX),
+            max(_MULTIPLE_TAILLE_PX,
+                int(h) // _MULTIPLE_TAILLE_PX * _MULTIPLE_TAILLE_PX))
+
+
 class ModeleAbsentError(Exception):
     """Les poids du modèle ne sont pas (complètement) présents en local."""
 
@@ -1600,7 +1618,8 @@ class Moteur:
     def _generer(self, prompt, prompt_negatif, largeur, hauteur, steps, cfg,
                 seed, nombre_images, on_progres=None, on_etape=None,
                 scheduler_nom="euler", shift=0.0, seed_par_image=False,
-                fond_transparent=False, on_apercu=None, apercu_n=0):
+                fond_transparent=False, on_apercu=None, apercu_n=0,
+                images_ref=None):
         if self._pipe is None:
             raise ModeleAbsentError("Le modèle n'est pas chargé (appelez charger()).")
         import torch
@@ -1620,6 +1639,16 @@ class Moteur:
             # doublon si le style LLM « rgba » l'a deja ajoute.
             prompt = PREAMBLE_RGBA + prompt
 
+        # Etape 14 : generation conditionnee par images de reference
+        # (RECHERCHE §7.3/§13) : `image=` au pipeline, et taille de sortie =
+        # derniere reference arrondie a 32. Le pipeline passe devant sa propre
+        # deduction quand height/width sont explicites (:633-634 « height =
+        # height or calculated_height »), d'ou le recalcul ici pour que le
+        # decodage/aperçu restent cohérents.
+        if images_ref:
+            images_ref = list(images_ref)
+            largeur, hauteur = taille_sortie_reference(images_ref)
+
         kwargs = dict(
             prompt=prompt,
             height=int(hauteur),
@@ -1628,6 +1657,8 @@ class Moteur:
             num_images_per_prompt=int(nombre_images),
             output_type="latent",
         )
+        if images_ref:
+            kwargs["image"] = images_ref
 
         # ---- Scheduler : QwenImage21Pipeline.__call__ ne prend PAS d'argument
         # "scheduler" (contrairement aux pipelines SD) : on remplace donc le

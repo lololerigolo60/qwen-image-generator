@@ -1140,3 +1140,21 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   RECHERCHE.md §12. NON VERIFIE : l'effet visuel reel (latence du
   decodage VAE pendant le denbruitage, lisibilite de la vignette)
   necessite une generation reelle sur GPU.
+
+- E14 (2026-12-11) : edition par image de reference (etape 14). Moteur :
+  generer accepte images_ref (envoyees au pipeline en `image=`, pipeline
+  installe :514) et la taille de sortie = format de la DERNIERE image
+  arrondi inferieur au multiple de 32, plancher 32 px (regle identique au
+  pipeline, RECHERCHE 7.3/13) ; nouvelle fonction taille_sortie_reference.
+  UI : nouvel onglet "Edition" (ui_edition.py) : 1 a 3 images en
+  glisser-deposer (tkinterdnd2 0.7.0, ajoute a requirements.txt ;
+  tkinterdnd2.TkinterDnD.require greffe tkdnd sur la racine CTk) +
+  instruction ; l'instruction devient le prompt (config.json et historique
+  coherents, prompt_force re-applique apres les deux collectes) ; les
+  references voyagent en 3e argument du thread (hors du dict persiste des
+  reglages) ; bouton "Generer (edition)" coupe pendant la generation
+  (_etat_boutons). Tests vus ROUGE puis VERT (arrondi au multiple de 32 ;
+  passage de image= y compris en seed_par_image ; aucune cle image sans
+  reference) ; gate : 210 passed. Documentation : RECHERCHE.md §13.
+  NON VERIFIE : l'effet visuel reel d'une generation conditionnee (genere
+  reelle sur GPU) et le depot reel de fichiers (OLE2 non simule en test).

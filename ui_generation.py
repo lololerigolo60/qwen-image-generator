@@ -461,10 +461,18 @@ class GenerationMixin:
                     connue = True
         return totale if connue else None
 
-    def _demarrer_generation(self):
-        """Valide l'état (modèle présent ?), sauve la config, lance le thread."""
+    def _demarrer_generation(self, prompt_force=None, images_ref=None):
+        """Valide l'état (modèle présent ?), sauve la config, lance le thread.
+
+        Etape 14 : l'onglet Édition appelle ce même point d'entrée avec
+        prompt_force (l'instruction devient le prompt, validé/sauvé/gravé
+        comme les autres) et images_ref (références PIL envoyées au moteur).
+        """
         import telechargement
         self._reglages = self._collecter_reglages()
+        # Etape 14 : l'instruction remplace le prompt du champ Génération.
+        if prompt_force is not None:
+            self._reglages["prompt"] = prompt_force
         if not self._reglages["prompt"]:
             messagebox.showwarning("Prompt vide",
                                    "Saisissez d'abord un prompt de description.")
@@ -516,14 +524,22 @@ class GenerationMixin:
         # (Sans cela, un réglage modifié après le dernier FocusOut ne
         # serait pas pris en compte.)
         self._reglages = self._collecter_reglages()
+        # Etape 14 : re-appliquée après le re-cueil (sinon l'instruction
+        # de l'onglet Édition serait écrasée par le champ Génération vide).
+        if prompt_force is not None:
+            self._reglages["prompt"] = prompt_force
         # T2.6 : ETA avant lancement ; remplace le statut générique si l'historique
         # connaît déjà cette combinaison (résolution, steps, offload).
         self._estimation_totale_s = self._estimer_travail(self._reglages)
         if self._estimation_totale_s is not None:
             self._statut("Génération… durée estimée : ~"
                          + self._duree_humaine(self._estimation_totale_s))
+        # Etape 14 : images_ref voyage en 3e argument (hors instantané des
+        # réglages : ce dict est persisté dans config.json, or des PIL.Image
+        # n'y sont pas sérialisables).
         threading.Thread(target=self._thread_generation,
-                         args=(dict(self._reglages), rapide), daemon=True).start()
+                         args=(dict(self._reglages), rapide, images_ref),
+                         daemon=True).start()
 
     def _fin_generation_preparation(self):
         """Réinitialise l'état d'attente après un refus de téléchargement."""
@@ -547,7 +563,7 @@ class GenerationMixin:
         except Exception:
             pass  # la génération prime sur le déchargement du LLM
 
-    def _thread_generation(self, reglages, rapide):
+    def _thread_generation(self, reglages, rapide, images_ref=None):
         """Thread : chargement du modèle (1re fois) puis génération.
 
         Reçoit un instantané des réglages : ne lit aucun widget. Toute
@@ -595,6 +611,9 @@ class GenerationMixin:
                 # _apercu_occupe evite d'empiler les apercus non affiches.
                 on_apercu=self._envoyer_apercu,
                 apercu_n=int(r.get("apercu_tous_n_pas", 5)),
+                # Etape 14 : None = chemin d'origine, aucune cle `image`
+                # envoyée au pipeline (cf. moteur._generer).
+                images_ref=images_ref,
             )
             chemins = self._sauver_images(resultat, r)
             self.file.put(("fin", resultat.images, chemins, r,
