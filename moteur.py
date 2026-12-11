@@ -70,6 +70,73 @@ def configurer_processus():
         pass
 
 
+# ------------------------------------------------- étape 12 : estimation de VRAM
+
+_GO = 1024 ** 3
+# Poids en octets, liste de fichiers HF vérifiée (RECHERCHE.md §1/§11).
+_POIDS_O = {"transformer": 14_230_284_408,   # bf16, 2 shards
+            "encodeur": 17_516_282_488,      # bf16 Qwen3-VL, 4 shards
+            "encodeur_fp8": 8_758_141_244,   # fp8 natif : 1 octet/poids
+            "vae": 1_350_989_512}
+# Pic de débruitage/décodage proportionnel aux pixels (ESTIMÉ, RECHERCHE §11.2).
+_K_PAR_MPX = 7.0
+
+
+def estimation_vram_gib(largeur, hauteur, reglages):
+    """Estimation de la VRAM (Gio) d'une génération : pic de poids chargés
+    (dépend du mode d'offload) + pic proportionnel aux pixels. Estimation
+    grossière d'alerte précoce, pas une garantie (RECHERCHE.md §11)."""
+    r = reglages or {}
+    encodeur = _POIDS_O["encodeur_fp8" if r.get("encodeur_fp8_natif", True)
+                        else "encodeur"]
+    if r.get("offload", "cpu") == "aucun":
+        poids = _POIDS_O["transformer"] + encodeur + _POIDS_O["vae"]
+    else:  # « cpu »/« sequentiel » : seul le plus gros composant est en VRAM
+        poids = max(_POIDS_O["transformer"], encodeur)
+    mpx = int(largeur) * int(hauteur) / 1_000_000
+    return poids / _GO + _K_PAR_MPX * mpx
+
+
+def resolution_suggeree(largeur, hauteur, reglages, budget_gib):
+    """Clé de RESOLUTIONS la plus grande (en pixels, strictement inférieure à
+    la résolution courante) dont l'estimation tient dans le budget ; None si
+    aucune ne tient (l'estimation étant monotone en pixels, RECHERCHE §11.2)."""
+    import configuration  # paresseux : moteur reste independent de l'UI
+    actuelle = int(largeur) * int(hauteur)
+    candidates = [(l * h, cle)
+                  for cle, (l, h) in configuration.RESOLUTIONS.items()
+                  if l * h < actuelle
+                  and estimation_vram_gib(l, h, reglages) <= budget_gib]
+    return max(candidates)[1] if candidates else None
+
+
+def avertissement_vram(reglages):
+    """Verdict VRAM avant génération (étape 12). None = rien signaler (pas de
+    CUDA, ou estimation dans le budget). Sinon (message, cle) où cle est la
+    résolution inférieure conseillée (None si aucune ne tient)."""
+    r = reglages or {}
+    try:
+        if not torch.cuda.is_available():
+            return None
+        totale = torch.cuda.get_device_properties(0).total_memory / _GO
+    except Exception:
+        return None  # sonde impossible : ne pas bloquer la génération
+    largeur, hauteur = int(r.get("largeur", 0)), int(r.get("hauteur", 0))
+    if largeur <= 0 or hauteur <= 0:
+        return None
+    fraction = float(min(1.0, max(0.5, r.get("vram_max", 0.92))))
+    budget = totale * fraction
+    estimee = estimation_vram_gib(largeur, hauteur, r)
+    if estimee <= budget:
+        return None
+    message = (f"Génération {largeur}×{hauteur} : ~{estimee:.0f} Go de VRAM "
+               f"estimés (poids chargés + pic de décodage proportionnel aux "
+               f"pixels), budget ~{budget:.0f} Go (vram_max {fraction:.2f} "
+               f"sur {totale:.0f} Go). Risque d'OOM ; le repli tiling sera "
+               "plus lent.")
+    return message, resolution_suggeree(largeur, hauteur, r, budget)
+
+
 class ModeleAbsentError(Exception):
     """Les poids du modèle ne sont pas (complètement) présents en local."""
 

@@ -662,3 +662,62 @@ Observation accessoire (non touchée) : le `vae.to(cuda)` explicite après charg
 `maybe_free_model_hooks` le remet ensuite sur CPU (:1211), et les décodages suivants
 sont servis par le hook du VAE. Le bénéfice annoncé (éviter les allers-retours) ne
 s'applique donc qu'à la première génération.
+
+## 11. Estimation de VRAM (11/12/2026, étape 12)
+
+Étape 12 du plan : « Poids chargés + pic de décodage proportionnel aux pixels.
+Avertir dans l'UI si l'estimation dépasse `vram_max`, avec proposition de
+résolution inférieure. »
+
+### 11.1 Matériaux vérifiés
+
+- Poids par composant, liste de fichiers HF (§1, vérifiée au scout) :
+  transformer 14 230 284 408 o (bf16) ≈ 13,25 Gio ; text_encoder
+  17 516 282 488 o (bf16) ≈ 16,31 Gio ; vae 1 350 989 512 o ≈ 1,26 Gio.
+  L'encodeur fp8-scaled gardé en fp8 natif (`encodeur_fp8_natif`, un octet par
+  poids) ≈ 8,16 Gio.
+- Budget : `vram_max` (configuration.py:80, défaut 0,92, validé 0,5–1,0 en
+  :181-184) = part de la VRAM utilisable par l'appli ; déjà appliqué à
+  l'allocateur torch dans `moteur._charger` (:1168,
+  `set_per_process_memory_fraction`).
+- VRAM totale du GPU : `torch.cuda.get_device_properties(0).total_memory`
+  (API VÉRIFIÉE sur le torch installé : attribut présent sur
+  `torch._C._CudaDeviceProperties`, `get_device_properties` en
+  torch/cuda/__init__.py:602).
+- Pic de décodage, seules observations consignées (CHANGELOG 10/12, §7.2 n°4) :
+  décodage ENTIER en 2048×2048, `F.normalize` en fp32, « Tried to allocate
+  4,50 GiB » sur 25,6 Go déjà alloués ; « sous 2 Mpx le décodage entier tient
+  sur 32 Go ». Pas de mesure propre du pic par Mpx nulle part.
+
+### 11.2 Formule retenue (ESTIMÉ, pas mesuré)
+
+    estimation(Gio) = pic_poids(reglages) + K_PAR_MPX × Mpx
+
+- `pic_poids` dépend du mode d'offload (§10) : « aucun » = SOMME de tous les
+  poids (~30,83 Gio bf16, ~22,67 avec encodeur fp8 natif) ; « cpu » /
+  « sequentiel » = plus gros composant SEUL en VRAM (16,31 Gio bf16 ;
+  13,25 Gio si encodeur fp8 natif, le transformer devient le plus gros).
+- `K_PAR_MPX` = 7,0 Gio/Mpx : couvre le pic de décodage (seul pic
+  proportionnel aux pixels identifié par le plan) et, par la même
+  proportionnalité, les activations de débruitage. Calibré par excès :
+  7,0 × 4,19 Mpx (2048²) ≈ 29,4 Gio, cohérent avec l'OOM de décodage entier
+  observé sur carte 32 Go. **ESTIMÉ** : l'estimation est monotone en pixels,
+  donc sert d'alerte précoce, pas de garantie ; à réétalonner après les
+  premières générations réelles (`torch.cuda.max_memory_allocated` autour du
+  décodage, cf. §7.2 n°5 « à mesurer à la première implémentation »).
+- Limite assumée : le lot (`nombre_images` > 1, rendu par batch) multiplie le
+  pic de décodage d'autant ; le plan ne le mentionne pas → non modélisé. Le
+  repli tiling de l'étape 10 couvre le cas.
+- Résolution conseillée : l'estimation étant monotone en pixels, scanner
+  `configuration.RESOLUTIONS` et proposer la PLUS GRANDE résolution (en
+  pixels, strictement inférieure à la résolution courante) dont l'estimation
+  tient dans le budget ; None si aucune ne tient.
+
+### 11.3 Périmètre
+
+L'alerte est posée dans `ui_generation._demarrer_generation` (bouton
+principal), après les validations prompt/modèle et avant le lancement du
+thread. La grille (`valider()`) n'est pas câblée : l'étape 12 est muette à
+cet endroit ; le même appel `moteur.avertissement_vram` suffirait si besoin.
+Sans CUDA (tests, machine sans GPU) : pas d'alerte, la génération suit son
+cours (le moteur lève ErreurCUDA plus loin le cas échéant).

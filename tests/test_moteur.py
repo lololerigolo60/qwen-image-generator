@@ -1096,3 +1096,67 @@ def test_linearquant_fichier_reel_nvfp4():
         ref_out = x.float() @ w_ref.t()
         rel = ((lq(x).float() - ref_out).norm() / ref_out.norm()).item()
         assert rel <= 0.12, f"{mod} : erreur relative {rel:.4f} > 0.12"
+
+
+# ------------------------------------------------- etape 12 : estimation de VRAM
+
+def _reglages_vram(offload="cpu", fp8=True):
+    return {"offload": offload, "encodeur_fp8_natif": fp8, "vram_max": 0.92}
+
+
+def test_estimation_vram_pic_poids_selon_offload():
+    # Petites dimensions (~0,001 Mpx) : l'estimation se reduit au pic de
+    # poids. RECHERCHE §11.2 : « aucun » = somme de tous les poids ;
+    # sinon = plus gros composant SEUL en VRAM.
+    e_aucun_bf16 = moteur.estimation_vram_gib(32, 32, _reglages_vram("aucun", fp8=False))
+    e_aucun_fp8 = moteur.estimation_vram_gib(32, 32, _reglages_vram("aucun"))
+    e_cpu_bf16 = moteur.estimation_vram_gib(32, 32, _reglages_vram("cpu", fp8=False))
+    e_cpu_fp8 = moteur.estimation_vram_gib(32, 32, _reglages_vram("cpu"))
+    assert 30.80 < e_aucun_bf16 < 30.86   # 13,25 + 16,31 + 1,26
+    assert 22.65 < e_aucun_fp8 < 22.70    # 13,25 + 8,16 + 1,26
+    assert 16.30 < e_cpu_bf16 < 16.35     # encodeur seul (plus gros composant)
+    assert 13.24 < e_cpu_fp8 < 13.29      # fp8 natif : le transformer devient le plus gros
+    assert moteur.estimation_vram_gib(32, 32, _reglages_vram("sequentiel")) == e_cpu_fp8
+
+
+def test_estimation_vram_monotone_et_depassement_2048():
+    budget = 32 * 0.92  # carte 32 Gio, vram_max 0,92 (RECHERCHE §11.2)
+    est_petite = moteur.estimation_vram_gib(1024, 1024, _reglages_vram())
+    est_grande = moteur.estimation_vram_gib(2048, 2048, _reglages_vram())
+    assert est_grande > est_petite
+    assert est_petite < budget < est_grande  # ~23,6 < 29,4 < ~45,7
+
+
+def test_resolution_suggeree_plus_grande_qui_tient():
+    budget = 32 * 0.92
+    # 1:1 (2048x2048), « cpu » bf16 : la plus grande resolution strictement
+    # inferieure qui tient est 4:3 (1024) = 1200x896 (est. ~23,8 <= 29,4).
+    sug = moteur.resolution_suggeree(2048, 2048, _reglages_vram(fp8=False), budget)
+    assert sug == "4:3 (1024)"
+    # Budget trop serre : rien ne tient.
+    assert moteur.resolution_suggeree(2048, 2048, _reglages_vram(fp8=False), 16.0) is None
+
+
+def test_avertissement_vram(monkeypatch):
+    import torch
+    from types import SimpleNamespace
+    r = dict(_reglages_vram(fp8=False), largeur=2048, hauteur=2048)
+    # Sans CUDA (machine de test) : pas d'alerte, la generation suit son cours.
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert moteur.avertissement_vram(r) is None
+
+    def _gpu(gib):
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        monkeypatch.setattr(torch.cuda, "get_device_properties",
+                            lambda *a, **k: SimpleNamespace(total_memory=gib * 1024 ** 3))
+
+    # Carte 32 Gio, 2048x2048 « cpu » bf16 : depassement, resolution proposee.
+    _gpu(32)
+    verdict = moteur.avertissement_vram(r)
+    assert verdict is not None
+    message, sug = verdict
+    assert sug == "4:3 (1024)"
+    assert "2048" in message
+    # Memes reglages, 1024x1024 : dans le budget -> pas d'alerte.
+    assert moteur.avertissement_vram(
+        dict(r, largeur=1024, hauteur=1024)) is None

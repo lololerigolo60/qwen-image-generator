@@ -1098,3 +1098,23 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   premiere generation - maybe_free_model_hooks le remet ensuite sur CPU. NON VERIFIE :
   la mesure des 23,9 Gio alloues au decodage (log d'origine) suppose une vraie
   generation sur GPU pour etre reconfirmee ; la verification faite porte sur le code.
+
+- E12 (2026-12-11) : estimation de VRAM et alerte avant generation (etape 12).
+  moteur : nouvelles fonctions estimation_vram_gib (pic de poids selon le mode
+  d'offload - « aucun » = somme des poids, sinon plus gros composant seul -
+  plus pic proportionnel aux pixels, K_PAR_MPX = 7,0 Gio/Mpx ESTIME d'apres
+  l'OOM de decodage 2048² consigne), resolution_suggeree (plus grande
+  RESOLUTIONS tenant dans le budget, l'estimation etant monotone en pixels) et
+  avertissement_vram (compare a vram_max × VRAM totale du GPU via
+  torch.cuda.get_device_properties(...).total_memory, API verifiee sur le
+  torch installe ; None sans CUDA ou si l'estimation tient dans le budget).
+  ui_generation._demarrer_generation alerte apres les validations
+  prompt/modele : askyesno proposant de passer a la resolution conseillee,
+  sinon avertissement simple ; la generation n'est jamais bloquee (le repli
+  tiling de l'etape 10 couvre le depassement). La grille n'est pas cablee
+  (decision notee RECHERCHE.md §11.3). Fondements et limites (lot multi-
+  images non modelise) dans RECHERCHE.md §11. Quatre tests nouveaux (pics de
+  poids par mode, monotonie + depassement 2048², resolution suggeree,
+  avertissement avec faux CUDA) vus ROUGE puis VERT ; gate : 205 passed.
+  NON VERIFIE : K_PAR_MPX est un calibrage par exces, pas une mesure - a
+  reetalonner apres des generations reelles (torch.cuda.max_memory_allocated).

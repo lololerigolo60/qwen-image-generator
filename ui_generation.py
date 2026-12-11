@@ -473,6 +473,24 @@ class GenerationMixin:
                     "Télécharger maintenant ? (quelques Go)"):
                 self._demarrer_telechargement()
             return
+        # Étape 12 : alerte VRAM si l'estimation dépasse le budget vram_max
+        # (RECHERCHE.md §11.3 : bouton principal uniquement ; avertir sans
+        # bloquer — « non » et « aucune résolution ne tient » laissent passer).
+        import moteur  # paresseux : ui.py importe ce module en tête
+        verdict = moteur.avertissement_vram(self._reglages)
+        if verdict is not None:
+            message, sug = verdict
+            if sug is not None:
+                l, h = configuration.RESOLUTIONS[sug]
+                if messagebox.askyesno(
+                        "VRAM", message + "\n\nPasser à « " + sug + " » ("
+                        + str(l) + "×" + str(h) + ") et continuer ?"):
+                    libelle = f"{sug}  ({l}×{h})"
+                    self.option_resolution.set(libelle)
+                    self._changement_resolution(libelle)
+                    self._reglages = self._collecter_reglages()
+            else:
+                messagebox.showwarning("VRAM", message + "\n\nContinuer quand même ?")
         configuration.sauver(self._reglages)
         self.barre_generation.set(0)
         self.libelle_generation.configure(text="chargement du modèle…")
