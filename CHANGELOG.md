@@ -850,3 +850,37 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   pyflakes aucune « redefinition of unused » (les 2 « imported but unused »
   preexistants moteur.py:974 json / :1303 torch inchanges, cf. E3/E5/E7) ; pytest 200
   passed. Pas de point NON VERIFIE (deplacement verbatim, aucun comportement modifie).
+
+- E8c (2026-12-11) : file d'attente et dialogue de lot extraits dans
+  ui_file.py (FileMixin).
+  Deplacement verbatim, aucun comportement modifie : la zone construite
+  « T2.1 File d'attente » (24 lignes de _construire_interface) devient la
+  methode _construire_zone_file(self, s), appelee par
+  _construire_interface ; le bandeau T2.1 + les 7 methodes de gestion +
+  le bandeau T2.2 + _importer_lot (216 lignes) et le worker _thread_file
+  (72 lignes, « Worker T2.1 » selon son docstring) forment FileMixin,
+  melange dans Application(FileMixin, PrompteurMixin, ctk.CTk) (MRO).
+  Les bandeaux suivent la zone (memoire de 8b). Decision documentee :
+  _thread_file va en 8c et non dans les « threads » de 8f, le module
+  file possede ainsi le cycle de vie complet de la file ; les references
+  croisees (bouton « Grille XY... » de la ligne de file,
+  _collecter_reglages, _statut, _estimer_file, _sauver_images,
+  _liberer_vram_llm) restent resolues a l'execution par l'instance.
+  Orphelin : « import prompts_lib » retire de ui.py (sa seule
+  utilisation etait prompts_lib.depuis_corpus dans _importer_lot,
+  verifie par grep) ; file_travaux, filedialog, messagebox et threading
+  restent utilises par le code restant (init, parcours fichiers, boites
+  de dialogue, threads). Extraction programme (anchors de contenu +
+  assertions), verification verbatim contre git show HEAD:ui.py : 295
+  lignes non vides (24 chunk + 199 zone + 72 thread) presentes comme
+  occurrence contigue unique et inchangee dans ui_file.py ; zero
+  reecriture prevue cette fois (aucun appel a _demander_texte dans le
+  code deplace). Aucun test modifie : test_ui.py:229 appelle
+  ui.Application._traiter_element (reste dans ui.py, orchestration) et
+  ses faux SimpleNamespace ne fournissent que des methodes appelees sur
+  self. Gate : py_compile OK ; pyflakes sans « redefinition of unused »
+  nouvelle (les 2 « imported but unused » preexistants moteur.py :974
+  json / :1303 torch, cf. E3/E5/E7) ; pytest 200 passed. ui.py :
+  2234 -> 1924 lignes (critere final de l'etape 8 : < 800, atteinte en
+  8f). Pas de point NON VERIFIE (deplacement verbatim, aucun
+  comportement modifie).
