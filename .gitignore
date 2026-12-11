@@ -9,11 +9,13 @@ __pycache__/
 modeles/
 sortie_images/
 erreurs.log
+erreurs.log.1
 file_travaux.json
 config.json
 
 # Fichiers temporaires / système
 *.bat.tmp
+*.bak
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -21,3 +23,6 @@ desktop.ini
 # Aperçus de développement
 assets/
 previews/
+
+# État local de Claude Code (sauvegarde zip + settings.local.json)
+.claude/

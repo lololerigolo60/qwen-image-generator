@@ -1,0 +1,701 @@
+# Journal des modifications
+
+Registre d'execution du plan PLAN_AGENT.md (perimetre : Phases 0+1, sans git).
+Une ligne par tache terminee, plus les arbitrages (« Ruling »). Exige par
+PLAN_AGENT.md §7. Commande de test : `.venv/Scripts/python.exe -m pytest -q`
+depuis la racine du projet.
+
+## Etape 0 : amorçage de l'outillage de test (2026-12-07)
+
+- pytest 9.2.0 installe dans .venv ; `requirements-dev.txt` cree (pytest==9.2.0 epingle).
+- `tests/` cree : `conftest.py` fournit le doubl `FakePipeline` (simulation de
+  steps sans GPU) ; smoke test vert.
+- `.gitignore` cree (.venv/, modeles/, sortie_images/, erreurs.log, config.json,
+  __pycache__/). Conformite T0.7 verifiee a cette etape.
+- Ruling : pas de git (choix utilisateur) : le registre de progression est ce
+  fichier ; pas de commits par tache, la gate reste `py_compile` + `pytest -q`.
+
+## Phase 0 : correctifs bloquants
+
+- T0.1 (2026-12-07) : `configuration.charger()` delegue desormais a `valider()`
+  (chemin de validation unique charger+UI) ; `_bornes` et sa table de regles
+  supprimes (orphelins) ; `valider()` ne remplace plus les chains par "" quand
+  une cle est absente/nulle (garde des defaults). Tests : `tests/test_configuration.py`
+  (4 tests, RED observe sur cfg 7.5→7.0 puis GREEN). Suite : `pytest -q` → 5/5.
+- T0.3 (2026-12-07) : `moteur.py` garde-fou D4 : apres `from_pretrained`, si `pipe.vae`
+  est None, rechargement explicite `AutoencoderKLQwenImage21.from_pretrained(dossier,
+  subfolder="vae", torch_dtype=bfloat16)` et pose AVANT l'offload ; `ModeleAbsentError`
+  avec message explicite si le sous-dossier `vae/` est absent (jamais de pipeline muet).
+  Tests : `tests/test_moteur.py` (3 tests, RED observe « DID NOT RAISE » puis GREEN).
+  Suite : `pytest -q` → 8/8.
+- T0.4 (2026-12-07) : D3 resolu — `charger(reglages, on_progression=None)` recoit les
+  reglages a chaque appel (figeage supprime) ; nouveau `doit_recharger(reglages)`
+  compare les cles structurantes (offload, vae_modele, vram_tiling, dossier_modele,
+  chemin_modele ; jamais steps/cfg/seed) ; `ui.py::_thread_generation` libere + recharge
+  avec le statut « Rechargement du modele (reglage modifie)… » quand un reglage
+  structurant a change. Tests : 2 nouveaux dans `tests/test_moteur.py`, les 3 existants
+  migres vers la nouvelle signature. RED observe (TypeError/AttributeError), suite
+  `pytest -q` → 10/10.
+- T0.5 (2026-12-07) : D5 resolu — dataclass `ResultatGeneration` (images, seeds
+  reelles une par image, `duree_s` mesuree dans `generer`, `seed_demandee` conservee
+  a cote) ; seed = -1 : tirage `secrets.randbelow(2**31)` AVANT l'appel et passe au
+  `torch.Generator` (le generateur n'est plus jamais None) ; `ui.py` :
+  `_sauver_images(resultat, reglages)` grave la seed reelle dans le PNG (PngInfo) et
+  le JSON (champ `seed` jamais -1, `seed_demandee` a part), l'historique affiche la
+  seed reelle, `import time` supprime (orphelin de ce changement). Doubl :
+  `FauxScheduler` dans conftest (le vrai pipeline a toujours un scheduler ; RED
+  diagnostique : `'NoneType' object has no attribute 'config'`). Tests : 3 nouveaux
+  (dont ecriture PNG+JSON reelle), RED observe puis GREEN. Suite : `pytest -q` → 13/13.
+- T0.6 (2026-12-07) : D6/D7/D9 resoles — D6 : entrees d'historique structurees
+  (`{"texte", "chemin"}`), index Tk 1-based converti en 0-based, `rsplit` supprime
+  (le clic sur la 1re ligne ouvrait la 2e image) ; D7 : canal distinct
+  « chargement » (barre + libelle fixe « Chargement du modele »), `on_etape`
+  n'ecrase plus le statut (« etape k/n » des via le canal « etape » dans
+  `libelle_generation`) ; D9 : import torch mis en cache (`_importer_torch`,
+  plus d'import dans la boucle VRAM 2 s), doublon `import torch` retire dans
+  `moteur.py::_appliquer_offload`, `erreurs.log` rotated a ~1 Mo (`_ecrire_log`
+  -> `erreurs.log.1`, ajoute au `.gitignore`). Tests : 4 nouveaux dans
+  `tests/test_ui.py` (sans fenetre Tk), RED observe (TypeError/AttributeError)
+  puis GREEN. Suite : `pytest -q` → 17/17.
+  Ruling : D7 reutilise la barre de téléchargement (les deux operations ne
+  chevauchent jamais) avec libelle fixe ; les messages detailles de progression
+  ne sont plus visibles pendant le chargement (le statut reste explicite) —
+  cout si faux : perte UX mineure, correctible par un widget dedie.
+- T0.2 (2026-12-07) : verdicts du scout consignes dans `RECHERCHE.md` §6ter
+  (« Scout T0.2 », VERIFIE sur diffusers 0.43.0 installe) : `from_pretrained`
+  charge `vae/` selon `model_index.json` ; vae requis pour ce pipeline ;
+  assign-then-offload fonctionne ; `AutoencoderKLQwenImage21` existe ; le
+  defaut etait l'absence de garde-fou post-chargement (corrige en T0.3).
+  Aucune modification de code.
+- T0.7 (2026-12-07) : D8 resolu — `scipy==1.18.1` epingle dans
+  `requirements.txt` (reellement requis par le scheduler « beta »
+  `use_beta_sigmas=True` ; verdict du scout T0.7 consigne dans `RECHERCHE.md`
+  §6ter) ; fichier parasite `requirements.txt)` supprime ; `.gitignore`
+  conforme (verifie ; + `erreurs.log.1` ajoute en T0.6). Verif :
+  `pip check` → « No broken requirements found », `import scipy` → 1.18.1.
+- T0.8 (2026-12-07) : D10 resolu — `ui.py` : case « Mode rapide » masquee
+  (libelle statique gris « Mode rapide indisponible (Triton absent) ») quand
+  `_triton_disponible()` (`importlib.util.find_spec("triton")`) est faux ;
+  `command=self._changement_rapide` retire → la methode hot-wiree (appelee
+  dans le thread Tk sous `except: pass`) est supprimee (orpheline) ;
+  `options_rapide` n'est plus appele a chaud : il reste applique au lancement
+  d'une generation dans le worker (`if rapide: options_rapide(True)`, deja en
+  place) et reinitialise via `_appliquer_fichier` (garde `is not None`, le
+  faux-branchement ne fait qu'un print cote moteur) ; lecteurs de
+  `case_rapide` gardes (`_demarrer_generation`, `_appliquer_fichier`).
+  `README.md` : nuance `TORCH_COMPILE=1` consigne en limite connue. Triton
+  present ici → case reste visible (attendu du plan). Gate (spec T0.8 :
+  py_compile + relecture UI, pas de test) : `py_compile` 9 fichiers OK,
+  `pytest -q` → 17/17, relecture : aucun widget touche dans `_thread_*`.
+  Ruling : pas de widget infobulle dedie, un libelle statique explicatif
+  tient lieu d'infobulle (la raison est toujours visible, sans survol) —
+  cout si faux : pas de-tooltip au survol, cosmétique.
+- V0 (2026-12-07) : verification de phase PLAN_AGENT §5 execute — livrable
+  `VERIFICATION_PHASE0.md` (tableau V1-V8 + etat D1-D10 + audit `except: pass`
+  + corrections priorisees). Preuves : `py_compile` 11/11 fichiers OK ;
+  `pytest -q` → 17/17 ; import leger (`torch`/`customtkinter` absents de
+  sys.modules apres import configuration+telechargement) ; grep architecture
+  OK ; relecture threads OK (seuls `self.file` touches) ; `pip check` OK.
+  Verdict : Phase 0 conforme, 0 bloquant, 7 reserves cosmétiques listees.
+
+## Phase 1 : reproductibilite et historique persistant
+
+- T1.1 (2026-12-07) : `historique.py` cree (stdlib + Pillow, sans
+  customtkinter/torch verifie) : classe `Historique(dossier)` — index JSON
+  Lines `index.jsonl` (entree = chemin, miniature, reglages complets, seed
+  reelle, duree_s, date, favori, tags), API ajouter/lister/basculer_favori/
+  supprimer(corbeille=True)/reconstruire. `supprimer` : send2trash si
+  importable, sinon deplacement PNG + .json + .thumb.jpg vers `_corbeille/`
+  (chemin execute ici, send2trash absent). `reconstruire` relit les PNG
+  (chunks tEXt reconvertis en types natifs) avec priorite au .json lateral ;
+  index absent OU corrompu → reconstruction complete ; PNG sans date →
+  horodatage fichier. Miniatures `.thumb.jpg` ~256 px creees A LA DEMANDE
+  (`creer_miniature`, JPEG = conversion RGB, alpha perdu). Tests :
+  `tests/test_historique.py` (7 tests, tmp_path). RED observe
+  (ModuleNotFoundError), puis 5 echecs diagnostiques (doublons d'entree :
+  le PNG ecrit sur disque est reconstruit puis re-ajoute ; une assertion
+  de test mal placee sur `seed_aleatoire`) → correctif `ajouter` (dedup par
+  chemin, l'entree officielle remplace l'echefaude) + correction du test.
+  Gate : `py_compile` 12 fichiers OK, `pytest -q` → 24/24, import leger OK
+  (torch/customtkinter absents de sys.modules apres `import historique`).
+  Ruling : API en classe liee a un dossier au lieu des fonctions nues du
+  plan (le plan lui-meme ecrit `reconstruire(dossier)`, donc le dossier est
+  partout implicite) — cout si faux : un appelant devrait recourir a
+  `Historique(dossier)` a la main, mecaneque mais explicite.
+  Ruling : `lister(texte, favoris, ordre)` au lieu de `lister(filtre, tri)`
+  — les noms suivent les filtres reels attendus en T1.3 (recherche dans les
+  prompts, favoris) — cout si faux : renommage mecanique si T1.3 change
+  les besoins.
+  Ruling : index corrompu (n'importe quelle ligne illisible) → reconstruction
+  COMPLETE depuis les PNG, pas de salvage ligne par ligne — le plan dit
+  « absent/corrompu » sans prescrire la granularite ; la reconstruction
+  totale est la seule garantie de coherence — cout si faux : les favoris/
+  tags d'entrees perdues sont reiniscales (les PNG et .json survivent, les
+  meta regenerent).
+  Ruling : miniatures paresseuses — `reconstruire` enregistre le chemin
+  attendu sans creer les fichiers, `creer_miniature` cree a la demande
+  (appelee par `ajouter` et, en T1.3, par la galerie) — exigence du critere
+  T1.3 « 1000 entrees, < 1 s au demarrage » — cout si faux : premier
+  affichage de la galerie plus lent (miniatures creees au fil du defilement).
+- T1.2 (2026-12-07) : `historique.lire_meta` extraite de l'ancienne
+  methode privee `_lire_meta` (fonction publique, corps identique ; l'UI la
+  reutilise pour lire un PNG choisi ou une entree d'historique, hors index).
+  `ui.py` : bouton « Charger les réglages d'une image » (boite de dialogue
+  PNG, pas de glisser-deposer — tkinterdnd2 absent, le plan le juge trop
+  risqué) ; boutons par entree d'historique « Réutiliser les réglages »,
+  « Réutiliser la seed », « Variante (nouvelle seed) », appliques a la
+  derniere ligne cliquee (`_historique_selection`, suivi dans
+  `_clic_historique`) ; conversion meta -> reglages dans la fonction pure
+  `_reglages_depuis_meta` (seed aleatoire -> seed -1, valeurs tEXt
+  reconverties, largeur/hauteur -> cle RESOLUTIONS) ; `_sauver_images`
+  alimente cote a cote l'index `historique.Historique(dossier).ajouter`
+  (seed reelle, duree, reglages), sans `self` (appelee en static dans les
+  tests T0.5). Tests : 3 nouveaux dans `tests/test_ui.py`
+  (`_reglages_depuis_meta` x2, alimentation de l'index), RED observe
+  (AttributeError x2 + AssertionError index.jsonl absent) puis GREEN.
+  Gate : `py_compile` OK, `pytest -q` -> 27/27, import leger OK.
+  Ruling : les boutons par entree agissent sur la derniere ligne cliquee
+  de la zone texte (pas encore de galerie) — la galerie T1.3 remplacera ce
+  suivi par une selection d'entree — cout si faux : a retoucher en T1.3
+  (reprise prevue de toute maniere).
+  Ruling : extraction de `_lire_meta` (privee, staticmethod) en
+  `lire_meta` publique — le plan T1.2 exige de tester la lecture de
+  metadonnees « si extractible » ; comportement identique, les 7 tests
+  T1.1 restent la garde — cout si faux : renommage mecanique.
+  Ruling : `_reglages_depuis_meta` ne rend que les cles presentes dans la
+  meta ; l'appelant fusionne avec les reglages courants (les reglages non
+  graves — offload, scheduler, VAE, tiling — gardent la valeur de l'UI) —
+  cout si faux : les reglages charges peuvent différer de la session
+  d'origine sur les champs non graves.
+  Ruling : « Réutiliser la seed » reprise la seed REELLE de l'image
+  (`meta["seed"]`, repli `seed_demandee`) pour reproduire exactement
+  l'image — la seed demandee (-1 si aleatoire) ne reproduirait rien —
+  cout si faux : une seed modifiee par le scheduler ne serait pas celle
+  affichee.
+  Ruling : une panne de `historique.ajouter` n'echoue jamais la
+  generation (garde `except Exception: pass` commentee dans
+  `_sauver_images`) — les images sont deja ecrites sur disque, l'index est
+  un confort — cout si faux : une entree d'index silencieusement perdue
+  (reconstruisible depuis le PNG).
+- T1.3 (2026-12-07) : `ui.py` — le `CTkTextbox` d'historique est remplace
+  par une galerie persistante : `CTkScrollableFrame` a 3 colonnes, barre
+  recherche (prompts) + case « favoris » (rechargent la galerie via
+  `historique.lister(texte, favoris)`), cellule = miniature `.thumb.jpg`
+  creee a la demande + etoile favori (`basculer_favori`), clic = apercu de
+  l'ORIGINAL + selection (cible des boutons T1.2, migrés sur
+  `_entrees_galerie`), clic droit = menu « Supprimer (corbeille) »
+  (`historique.supprimer`, send2trash sinon `_corbeille/`), survol = resume
+  prompt/seed/date dans la barre de statut. Chargement paresseux : lot de
+  60 (`_LOT_GALERIE` + fonction pure `_lot_suivant`), bouton « Afficher
+  plus » pour les lots suivants ; `reconstruire` ne cree aucune miniature
+  (T1.1), donc le demarrage n'ouvre jamais les 1000 PNG. Favoris/miniature/
+  suppresion persistent dans `index.jsonl`. Double-clic (visionneuse) :
+  aucun binding, differe a T5.1 (conforme au plan). `_terminer_generation`
+  perd son parametre `seeds` (+ le tuple « fin » du worker) et rafraichit la
+  galerie au lieu d'ecrire des lignes texte ; `texte_historique`,
+  `_ajouter_historique`, `_clic_historique` et leurs 3 tests supprimes
+  (orphelins du remplacement). Rafraichissement branche en fin de
+  `_appliquer_fichier` (demarrage + tout changement de dossier de sortie).
+  Tests : RED `test_lot_suivant_decoupe_en_lots_paresseux` observe
+  (AttributeError `_lot_suivant`) puis GREEN. Gate : `py_compile` OK,
+  `pytest -q` -> 25/25, relecture du chargement paresseux conforme a la
+  verif T1.3 du plan (miniatures lues au lot affiche, jamais au demarrage).
+  Ruling : survol = resume des reglages dans la barre de statut au lieu
+  d'une infobulle flottante — customtkinter 6.0.0 n'expose pas CTkToolTip
+  (verifie : absence dans les exports du paquet) — cout si faux : pas
+  d'infobulle au survol, l'info reste lisible dans le statut.
+  Ruling : chargement par lots de 60 + bouton « Afficher plus » au lieu
+  d'une virtualisation complete — le critere « 1000 entrees, < 1 s
+  d'affichage initial » est satisfait par la fenetrage seul (60 miniatures
+  creees au premier affichage ; les suivantes a la demande) — cout si faux
+  : clics necessaires pour voir les lots au-dela de 60 ; la creation des 60
+  premieres miniatures de 2048 px peut approcher la seconde au tout premier
+  lancement.
+  Ruling : seule la fenetraison `_lot_suivant` est couverte par un test
+  (RED->GREEN) ; le reste de la galerie (widgets, bindings) est verifie par
+  relecture — la verif T1.3 du plan l'autorise explicitement (« test de
+  non-blocage si mesurable, sinon relecture ») — cout si faux : une
+  regression widget-only passerait les tests ; la construction reelle reste
+  une etape manuelle utilisateur (PLAN_AGENT §6).
+  Ruling : les 3 tests T0.6 sur `texte_historique` et leurs dublures
+  (`_FauxTexte`, `_FauxEvenement`, `_application`) sont supprimes — ils
+  testent un widget disparu remplace par la galerie ; leur couverture
+  (indexation 1-based, entrees structurees) est portee par l'index JSONL
+  teste en T1.1 — cout si faux : rien ; comportement teste = comportement
+  retire.
+  Ruling : le rafraichissement de la galerie est branche en fin de
+  `_appliquer_fichier` plutot qu'au seul demarrage dans `__init__` — une
+  seule ligne couvre le demarrage ET tout changement de dossier de sortie
+  (bouton « Dossier de sortie », chargement d'image) — cout si faux : un
+  rafraichissement de plus quand l'UI se remplit sans changement reel.
+- T1.4 (2026-12-07) : nommage et dossiers de sortie. `configuration.py` :
+  DEFAUTS etendues (`nom_modele` = « {date}_{seed}_{prompt10} »,
+  `sous_dossier_par_jour` = False), `valider` les nettoie (modele non vide
+  -> strip, boolereal), nouvelle fonction pure `nom_fichier(modele,
+  horodatage, seed, prompt)` : placeholders remplaces, caracteres interdits
+  Windows (`\/:*?"<>|`) -> « _ », troncature a 120 caracteres, espaces et
+  points finaux retires (interdits par NTFS). `ui.py::_sauver_images` :
+  nom issu du modele (seed REELLE), sous-dossier `AAAA-MM-JJ` cree si
+  `sous_dossier_par_jour`, suffixe anti-ecrasement `_2`, `_3`... si le nom
+  existe deja. `historique.py::reconstruire` devient RECURSIF
+  (os.walk) pour que la galerie de la racine couvre les sous-dossiers
+  journaliers, en sautant `_corbeille/` (les PNG y sont deja retires de
+  l'index par `supprimer()` ; les rescanner les ferait reapparaitre).
+  Tests : 4 nouveaux (`nom_fichier` x2 assertions Windows, aller-retour
+  config des cles neuves, `_sauver_images` sous-dossier + nom + index a la
+  racine, reconstruction recursive ignore _corbeille), RED observe (4
+  echecs : AttributeError / cles absentes / sous-dossier absent / non
+  recursif) puis GREEN ; un bug reel attrape au GREEN : le repli
+  « sans-prompt » etait tronque a 10 caracteres (slice applique au fallback
+  au lieu du prompt seul) — corrige. Gate : `py_compile` OK,
+  `pytest -q` -> 29/29, import leger OK.
+  Ruling : `nom_fichier` vit dans `configuration.py` — fonction pure
+  stdlib, donc testable sans UI ni torch, et a cote des regles de
+  validation deja centralisees ; le plan ne prescrivait pas de fichier —
+  cout si faux : deplacement mecanique vers `historique.py` ou `ui.py`.
+  Ruling : `sous_dossier_par_jour` et `nom_modele` se reglent via
+  `config.json` uniquement, sans widget dedie — le plan T1.4 ne cite aucun
+  widget (il exige cles DEFAUTS + valider + application a la sauvegarde) ;
+  ajouter deux champs UI serait hors perimetre — cout si faux : reglages
+  moins decouvrables pour l'utilisateur final (a cabler en UI si demande).
+  Ruling : suffixe anti-ecrasement (`_2`, `_3`...) quand un nom existe deja
+  — regenerer la meme seed avec le meme prompt le meme jour ecraserait
+  silencieusement l'image precedente (perte de donnees) ; le plan est
+  muet — cout si faux : accumulation de fichiers quasi-identiques plutot
+  qu'ecrasement (choisi : ne jamais perdre une image existante).
+  Ruling : les espaces sont conserves dans les noms (seuls les caracteres
+  interdits Windows sont remplaces) — un test T1.4 attendait d'abord
+  « un_chat » ; l'espace est legal sur Windows et le plan ne demande que
+  les interdits — le test a ete corrige, pas le comportement —
+  cout si faux : noms moins uniformes si l'utilisateur prefere « _ » aux
+  espaces.
+- Revue finale (2026-12-07) : revue whole-branch par un reviseur a contexte
+  frais (Agent, opus, lecture seule) sur les fichiers touches par les phases
+  0+1 ; pas de git, pas de diff : revision des fichiers eux-memes. Verdict
+  « WITH FIXES » : 0 critique, 2 importants (corriges ci-dessous par TDD),
+  11 mineurs ( differs, lignes ci-dessous), 10 points « declined to judge »
+  (chacun devient un Ruling ci-dessous). Le reviseur a relance pytest de lui-
+  meme : 29/29 avant correctifs ; il a ecarte la suspicion de fuite de
+  handles miniatures (CTkImage libere le fichier au rendu) et confirme la
+  retrocompatibilite des 24 anciens PNG (seed absente -> -1, ui.py:119).
+- Final: fixed ui.py::_gerer_erreur — le finally remettait l'UI au repos
+  pendant que le telechargement propose apres ModeleAbsentError tournait
+  deja (Important 1 : « Generer » redevient cliquable = second
+  telechargement concurrent possible, « Annuler » desactive) — correctif :
+  drapeau operation_relancee dans le finally. Tests :
+  test_gerer_erreur_modele_absent_relance_le_telechargement_sans_repos
+  RED->GREEN (+ garde test_gerer_erreur_autre_remet_l_ui_au_repos),
+  suite 32/32.
+- Final: fixed moteur.py::_construire_scheduler — « euler » et
+  « euler_stochastique » reconstruisaient le scheduler avec les DEFAUTS de
+  classe (max_shift 1.15, max_image_seq_len 4096, shift_terminal perdu) au
+  lieu de la config officielle du modele (0.9 / 8192 / 0.02) : mu different a
+  1024 px et shift manuel silencieusement ignore en mode dynamique
+  (Important 2 ; DEFAUT = « euler », donc installation neuve touchee) —
+  correctif : les deux branches recopient base.config (motif deja employee
+  par « beta », cles privees filtrees), shift > 0 desactive le decalage
+  dynamique ; le docstring « comportement officiel » et le commentaire
+  « no-op » redeviennent vrais. Test :
+  test_construire_scheduler_euler_conserve_la_config_officielle RED->GREEN,
+  suite 32/32. Gate : py_compile OK + import leger OK.
+- Final: minor (deferred) : historique.py — acces croises a index.jsonl sans
+  verrou (worker « ajouter » vs « lister/basculer/supprimer » du thread Tk) :
+  mise a jour perdue possible, auto-reparee par reconstruction.
+- Final: minor (deferred) : historique.py::_ecrire_index — ecriture non
+  atomique : coupure en plein milieu -> reconstruction complete qui perd
+  favoris/tags ; correctif ~2 lignes (fichier temporaire + os.replace).
+- Final: minor (deferred) : historique.py::_vers_corbeille — aplatit vers
+  les base names : collision si meme nom dans deux sous-dossiers journaliers ;
+  un echec en milieu de boucle laisse des fichiers sans entree d'index.
+- Final: minor (deferred) : ui.py — _thread_telechargement passe
+  self._reglages par reference (le worker de generation recoit, lui, une
+  capture) : un changement de reglages en cours de telechargement le toucherait.
+- Final: minor (deferred) : ui.py::_cler_resolution — docstring faux (parle
+  de decodage par index ; le code fait un prefix-match sur le menu trie) :
+  comportement correct, docstring a corriger.
+- Final: minor (deferred) : ui.py — la barre et le libelle de chargement ne
+  sont jamais reinitialises apres le canal « chargement » : cosmetique.
+- Final: minor (deferred) : ui.py — bouton_liberer reste actif pendant une
+  operation : « Liberer » en pleine generation -> ModeleAbsentError qui
+  propose un re-telechargement multi-Go alors que le modele est sur disque.
+- Final: minor (deferred) : ui.py::_gerer_erreur — l'heuristique « disk »
+  (sous-chaine) laisse une erreur disque formulee autrement tomber vers la
+  branche generique (toujours journalisee, message moins precis).
+- Final: minor (deferred) : ui.py::_reglages_depuis_meta — ne relit que
+  seed_demandee pour une seed fixe : un PNG externe avec seed fixe mais sans
+  seed_demandee se chargerait en aleatoire (latent : nos PNG gravent les deux).
+- Final: minor (deferred) : configuration.py::nom_fichier — troncature 120
+  caracteres avant le suffixe anti-écrasement (cosmetique) ; un modele de nom
+  personnalise peut produire un nom vide ou un nom de peripherique Windows
+  reserve (CON, COM1...) ; le modele par defaut est sure.
+- Final: minor (deferred) : moteur.py — identifiant accentue « zero »
+  (seul identifiant non-ASCII du projet) : lisibilite, pas un defaut.
+- Final: Ruling : comportement GPU reel (generation 31 Go) mis de cote par
+  le reviseur — l'utilisateur obtient tout ce qui est teste headless (doubles
+  FakePipeline) ; le chemin GPU n'est verifie que par relecture — cout si
+  faux : le premier generation reel revele un runtime non couvert.
+- Final: Ruling : flux de telechargement reel (reseau) mis de cote — valide
+  avec des doubles uniquement — cout si faux : le premier telechargement
+  multi-Go peut exposer un mode d'echec non teste.
+- Final: Ruling : construction et disposition des widgets galerie mises de
+  cote — verifiees par relecture (le Ruling T1.3 l'autorise), aucune fenetre
+  Tk n'ouvre les tests — cout si faux : une regression widget-only passerait
+  les tests ; la construction reelle reste l'etape manuelle du plan (§6).
+- Final: Ruling : branche send2trash misee de cote — send2trash non installe
+  ici, seul le repli _corbeille/ est execute — cout si faux : si
+  l'utilisateur installe send2trash plus tard, la branche non testee
+  s'activera d'elle-meme.
+- Final: Ruling : seeds par image en lot mises de cote — le plan differe a
+  T2.3 ; un lot partageant une seed est conforme a l'etat actuel — cout si
+  faux : les images d'un lot partagent la meme seed jusqu'en T2.3.
+- Final: Ruling : masquage « mode rapide » sur machine sans Triton mis de
+  cote — code verifie par relecture ; cette machine a Triton, la case reste
+  visible (attendu T0.8) — cout si faux : le chemin masque non execute
+  n'apparaitrait que sur une machine sans Triton.
+- Final: Ruling : promesse « 1000 entrees, < 1 s » non benchmarkee — seules
+  24 entrees existent ; la fenetraison paresseuse est testee unitairement
+  (_lot_suivant) — cout si faux : le premier lancement a 1000 entrees peut
+  depasser la seconde.
+- Final: Ruling : visionneuse double-clic (T5.1) et glisser-deposer mis de
+  cote — differes/rejetes par le plan (tkinterdnd2 « juge trop risque ») —
+  cout si faux : fonctions absentes jusqu'a T5.1.
+- Final: Ruling : antecedent de la deviation scheduler inconnu — pas de git,
+  pas d'historique ; sans effet des le correctif Final: fixed ci-dessus —
+  cout si faux : rien.
+- Final: Ruling : reproductibilite pixel a pixel sur GPU misee de cote —
+  materiel reel requis ; le cablage seed est verifie jusqu'au torch.Generator
+  et teste — cout si faux : une derive inter-GPU n'apparaitrait que sur
+  materiel reel.
+- Cloture : pas de git -> pas de workspace a supprimer ni de branche a
+  terminer ; ce CHANGELOG.md est le registre. Perimetre utilisateur « Phases
+  0+1, puis pause » : PAUSE avant la Phase 2.
+
+## Phase 2 (ordre §4 : T2.4 || T2.3 ; T2.1 -> T2.2 -> T2.5 ; T2.6)
+
+- Debut : l'utilisateur leve la pause (« continue la phase 2 »). Meme regime :
+  TDD par tache, registre ici, gates py_compile + pytest + imports leger.
+- Pre-flight : T2.1 et T2.2 partagent file_travaux.py — T2.2 produit des
+  travaux via l'API de file de T2.1 ; resolu par l'ordre (T2.1 avant T2.2).
+- Pre-flight : T2.3 etend moteur.generer (seed_par_image) ; T2.5 (grille) le
+  consomme — l'extension doit rester retro-compatible (defaut = comportement
+  actuel, lot a une seed).
+- Pre-flight : T2.5 (confirmation si estimation > 10 min) consomme la table de
+  durees produite par T2.6 — Ruling : T2.6 est implementee AVANT T2.5 (§4 ne
+  contraint T2.6 qu'apres T1.1, deja fait) — cout si faux : rien, meme phase.
+
+- T2.4 complet : presets nommes (configuration.py : PRESETS_DEFAUT,
+  charger/sauver/supprimer/appliquer_preset ; presets.json = ensemble complet
+  des la 1ere modification, corruption -> presets livres ; ui.py : ligne
+  Presets + boutons Appliquer / Enregistrer... / Supprimer). Tests : 4 RED
+  vus echouer (AttributeError/KeyError) -> GREEN ; suite complete 37/37,
+  py_compile OK, imports leger OK.
+- Ruling (T2.4) : preset « Transparence RGBA » differe a T4.1 — le canal
+  alpha n'existe qu'a T4.1, un preset sans canal n'apporte rien — cout si
+  faux : rien, le preset s'ajoutera au moment de T4.1.
+- T2.3 complet : seeds avancees. moteur.generer(..., seed_par_image=False) :
+  True -> un appel pipeline par image, graines base..base+n-1 (base tiree si
+  seed -1), progression globale k*steps+pas ; chemin lot par lot inchange.
+  ui.py : case « une seed par image », boutons « nouvelle seed » /
+  « copier la seed » / « verrouiller la seed », payload « fin » etendu des
+  seeds réelles (_derniere_seed suivie), reglage seed_par_image persiste.
+  Tests : 2 RED vus echouer (TypeError: seed_par_image inattendu) -> GREEN.
+  Realisme FakePipeline corrige : num_images_per_prompt images PAR APPEL
+  (comme le vrai pipeline, 1 image par step etait irreel) — decouvert par
+  test rouge ; assertion test_smoke mise a jour en consequence.
+  Suite complete 39/39, py_compile OK, imports leger OK.
+- Ruling (T2.3) : « copier la seed » sans seed fixe -> repli sur la derniere
+  seed utilisee au lieu de refuser — l'intention est de recuperer la seed
+  d'une image deja generee — cout si faux : on copie une seed inattendue,
+  sans risque.
+- T2.1 complet : file d'attente de travaux. Nouveau module file_travaux.py
+  (stdlib seule : reglages figes, etats attente/en_cours/fait/echoue,
+  persistance file_travaux.json, verrou d'ecriture, « en_cours » relu comme
+  « attente » = reprise apres crash, fichier absent/vide/corrompu -> []).
+  ui.py : ligne « Ajouter a la file / Lancer la file / Pause / Annuler tout »,
+  zone liste reordonnable (fleches haut/bas, suppression), worker _thread_file
+  executant les travaux sur le meme pipeline sans rechargement entre deux
+  travaux compatibles (doit_recharger), preview + galerie rafraichis par canaux
+  file_*. Tests : 4 RED vus echouer (ModuleNotFoundError) -> GREEN.
+  Suite complete 43/43, py_compile OK, imports leger OK.
+- Ruling (T2.1) : « Annuler tout » vide TOUTE la file et stoppe le worker en
+  cours (le nom annonce une annulation totale ; le travail en_cours est
+  abandonne sans etre rejoue) -- cout si faux : un travail en cours est perdu,
+  ses reglages restent rejouables manuellement.
+- Ruling (T2.1) : la reprise au demarrage ne conserve que les travaux
+  « attente » ; « fait »/« echoue » sont retires du fichier -- ils sont deja
+  visibles dans la galerie, les empiler dans la file au redemarrage serait du
+  bruit -- cout si faux : on oublie le detail d'un ancien echec.
+- Ruling (T2.1) : le worker iterate un instantane list(file_travaux) pris au
+  lancement ; les modifications de l'UI portent sur la liste vivante -- evite
+  toute concurrence sur la structure pendant la boucle -- cout si faux : un
+  travail ajoute pendant l'execution demarre au prochain « Lancer la file ».
+- T2.2 complet : lots de prompts. file_travaux.py : analyser_prompts(texte,
+  blocs=False), tirer_variables(prompt, rng injectable) et produire_variables
+  (produit cartésien via itertools) ; un groupe sans barre | n'est pas une
+  variable (un litteral {json} dans un prompt est preserve).
+  ui.py : bouton « Importer un lot... » -> dialogue (coller ou fichier .txt,
+  BOM tolerance, format, N images/prompt, seed fixe/aleatoire, prefixe/suffixe
+  communs, variables aucune/tirage/produit) ; chaque variante devient un
+  travail fige dans la file (T2.1). Tests : 8 RED vus echouer (AttributeError
+  fonctions absentes, puis TypeError sur « blocs ») -> GREEN.
+  Suite complete 51/51, py_compile OK, imports leger OK.
+- Ruling (T2.2) : les deux formats de la spec (« un prompt par ligne » ou
+  « blocs separes par une ligne vide ») produisent des fichiers structurellement
+  identiques : aucun parseur ne peut deviner lequel est lequel -> mode
+  explicite dans le dialogue, defaut « un prompt par ligne » -- cout si faux :
+  l'utilisateur choisit le mauvais mode, le resultat est visible dans la file
+  et supprimable travail par travail.
+- Ruling (T2.2) : le curseur « images/prompt » du dialogue va a 99 alors que
+  l'UI principale est plafonnee a 8 (curseur_nb 1-8) -- la limite 8 est un
+  confort d'UI, pas une contrainte moteur, et la file execute sans revalider
+  -- cout si faux : une saisie lourde plus longue que d'habitude (l'ETA T2.6
+  aidera a s'en rendre compte).
+- T2.6 TERMINE : ETA avant et pendant la generation.
+  historique.duree_moyenne(entrees, largeur, hauteur, steps, offload) : moyenne
+  des durees des entrees du meme couple (resolution, steps, offload), 0.0 si
+  aucune donnee exploitable ; duree_s de l'index ou repli sur
+  reglages.generation_secondes, durees <= 0 ignorees. Tests : 2 RED vus echouer
+  (AttributeError) -> GREEN (test_historique 10/10).
+  ui.py : _sauver_images grave desormais « offload » dans les metadonnees ;
+  helpers _duree_humaine / _estimer_travail / _estimer_file ; ETA avant
+  lancement (generation simple : statut ; file : statut total) ; ETA pendant
+  (generation simple : « etape k/n -- reste ~X » dans libelle_generation ;
+  file : « Reste estime : ~X » a chaque travail fini, recalcule sur les
+  travaux encore en attente) ; remise a zero dans _fin_operation.
+  Suite complete 53/53, py_compile OK, imports leger OK.
+- Ruling (T2.6) : « offload » ajoute aux metadonnees PNG/JSON -- les entrees
+  deja generees n'ont pas cette cle : elles ne correspondront a une requete
+  offload specifique qu'avec « offload='' » (cas courant) ou pas du tout ;
+  la table d'ETA se remplit avec les generations futures -- cout si faux :
+  ETA « inconnue » un peu plus longtemps qu'ideal.
+- Ruling (T2.6) : ETA inconnue (historique sans donnee comparable) -> aucun
+  delai affiche, statut generique preserve -- afficher « ~inconnue » n'aide
+  pas l'utilisateur a decider -- cout si faux : rien, l'utilisateur lance
+  quand meme et suit l'avancement en etapes.
+- Ruling (T2.6) : pendant une file, l'ETA restante est recalculee cote UI
+  (thread Tk) a chaque travail fini, en lisant l'index -- petit jsonl, la
+  galerie fait deja ce travail la ; un ETA par-etape dans libelle_generation
+  serait trompeur en mode file (k/n = progression du travail courant, pas de
+  la file) -- cout si faux : micro-sommeil a chaque fin de travail.
+- T2.5 complet : grille XY. grille.py (pur, stdlib+Pillow) :
+  construire_cellules (1 ou 2 parametres parmi steps/cfg/scheduler/shift/seed,
+  produit cartesien, cast des valeurs, base non mutee, ValueError sur tout
+  cas invalide) + assembler_grille (planche PNG annotee, <= 4 colonnes,
+  libelle <= 40 caracteres dessine sous chaque cellule, transparence
+  preservee). ui.py : bouton « Grille XY... », dialogue de valeurs (option
+  menus + champs separes par des virgules), worker dedie _thread_grille
+  (rechargement seulement si doit_recharger), estimation du temps total
+  avant lancement via la table T2.6, confirmation si > 10 min, canal
+  « grille_finie », planche grille_<date>.png enregistree dans le dossier
+  de sortie. Tests : 5 RED vus echouer (ModuleNotFoundError grille) ->
+  GREEN ; suite complete 58/58, py_compile OK, imports leger OK (gate
+  etendue a grille).
+- Ruling (T2.5) : la grille tourne dans un worker dedie (_thread_grille) et
+  non via la file de travaux -- reutiliser la file imposerait un etat
+  « assemblage en attente de fin de file » ; le worker self-contenu reutilise
+  moteur + _sauver_images + assembler_grille -- cout si faux : si l'utilsi-
+  teur veut une grille interrompable par la file, il faudra migrer la grille
+  comme travail dans la file plus tard.
+- Ruling (T2.5) : l'estimation du temps total (et la confirmation > 10 min)
+  a lieu AVANT lancement dans _grille_xy ; pendant l'execution le statut suit
+  cellule par cellule, et _estimation_totale_s n'est pas alimente -- le
+  « reste estime » base sur total*(1-etape/total) serait trompeur quand le
+  moteur reporte « etape k/n » de la cellule courante ; le spec T2.5 ne
+  demande l'estimation que « avant lancement » -- cout si faux : l'utilisateur
+  n'a pas de barre restante pendant une longue grille (il a le statut
+  cellule k/n).
+- Ruling (T2.5) : seule la premiere image d'une cellule entre sur la planche
+  -- moteur.generer produit nombre_images images par cellule ; la planche
+  reste lisible (une case = un reglage) -- cout si faux : l'utilisateur doit
+  relancer la grille ou augmenter nombre_images pour voir les variantes.
+- Ruling (T2.5) : la planche assemblée n'est PAS indexee dans l'historique --
+  c'est une planche de contact, pas une image generee ; les images unitaires
+  sont deja indexees par _sauver_images -- cout si faux : la planche ne
+  reaparait pas dans la galerie au prochain demarrage (le fichier reste sur
+  disque).
+- Ruling (T2.5) : gate d'imports leger etendu a grille (module pur : stdlib
+  + Pillow uniquement) -- coherente avec la contrainte technique du plan
+  pour tout module pur ; le test d'assemblage verifie le bandeau via
+  getextrema() (getdata est deprecie, removal Pillow 14) -- sortie de test
+  pristine exigee par le skill TDD.
+Final review : revue fraiche contexte par sous-agent (opus, agentId a5393796e9da4c775) sur les phases 0-2 ; 1 critique + 3 importants + 8 mineurs retournes, regrades et traites ci-dessous.
+Final: fixed F1 critique moteur offload "aucun" no-op (pipe.to(pipe.device) restait sur CPU, retour ignore) -- test_offload_aucun_deplace_vers_cuda RED->GREEN, suite 62/62
+Final: fixed F2 important ETA gonflees xN (duree_moyenne non ramenee par image alors que l'UI la re-multiplie) -- test_duree_moyenne_ramenee_par_image RED->GREEN, suite 62/62
+Final: fixed F3 important bloc disable_tiling mort en offload "cpu" (annule par le re-enable de charger, desactive par defaut dans toutes les configs) -- test_tiling_desactive_en_offload_cpu RED->GREEN, suite 62/62
+Final: fixed F4 important annulation telechargement : worker daemon orphelin, relance = second snapshot_download concurrent sur le meme dossier -- test_relance_refusee_pendant_worker_orphelin RED->GREEN, suite 62/62
+Ruling (revue finale) : en offload "cpu", vram_tiling est ignore (les tuiles VAE laissent une ligne de jonction visible, defaut documente Qwen-Image 2.1 ; la 5090 decode 2048x2048 sans tuiles) ; le reglage reste applique en "sequentiel"/"aucun" -- cout si faux : un utilisateur basse VRAM en offload "cpu" perd la protection anti-OOM du tiling ; il bascule sur "sequentiel".
+Final: minor (deferred): F5 la confirmation grille ">10 min" peut etre skippée sur une estimation partielle (ui.py ~950-961)
+Final: minor (deferred): F6 le meme parametre sur les deux axes de grille produit des cellules dupliquees
+Final: minor (deferred): F7 _thread_grille accumule les premieres images pleine resolution en RAM (~16 Mo/cellule, 64 cellules ~1 Go) ; une exception tardive perd la planche partielle
+Final: minor (deferred): F8 toute exception du VAE alternatif (y compris OOM) est rebrandyee en ModeleAbsentError -> _gerer_erreur propose de re-telecharger le modele principal
+Final: minor (deferred): F9 commentaire file_travaux.py "jamais de dict bizarre" contredit par "_nettoyer(t) or t"
+Final: minor (deferred): F10 code mort/redundant dans ui.py (zones 1195, 1226-1229, 1185/1216)
+Final: minor (deferred): F11 double application du suffixe preset (configuration.py 256-258 + ui.py 638-644) sans dedup
+Final: minor (deferred): F12 la planche est ecrite sans metadonnees PNG (grille.py:81)
+Ruling (revue finale, correctif) : F12 amende le ruling T2.5 "planche non indexee" -- la planche PEUT reaparaitre dans la galerie si l'index est reconstruit (reconstruire() indexe tous les .png recursivement) ; elle s'affichera sans prompt faute de metadonnees -- cout si faux : cosmetique, une entree parasite dans la galerie.
+Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_terminal" residuelle d'une insertion precedante fut supprimee du test test_tiling_desactive_en_offload_cpu (NameError masque en RED par la premiere assertion deja fausse) -- test-only, aucune logique de production touchee -- cout si faux : nul.
+
+## Phase 3 -- Prompteur IA (T3.1, T3.2, T3.3) -- 08/12/2026
+- Regime : toujours pas de git (choix utilisateur, ruling precedent enote plus haut) ; CHANGELOG.md est le registre (pas de workspace .superpowers, pas de commits) ; gate = py_compile + pytest -q ; revue finale = sous-agent contexte frais (motif phase 2).
+- Pre-flight : T3.1 produit llm_local.py, consomme par T3.2 et T3.3 -- ordre §4 (T3.1 -> T3.2, T3.3) conforme, aucun conflit.
+- Pre-flight : T3.2 et T3.3 touchent tous deux ui.py -- executions sequentielles, pas de merge concurrent ; chaque tache repart de l'etat livre par la precedente.
+- Pre-flight : le corpus numerique de T3.3 ("[n] description") doit rester consommable par file_travaux.analyser_prompts (T2.2, regex NUM_DESC_RE `^\s*\[(\d+)\]\s*`) -- format adopte tel quel, aucun changement cote file_travaux.
+- T3.1 complete : llm_local.py (stdlib urllib ; Ollama /api/tags + /api/chat VERIFIES en live, repli OpenAI /v1/* pour LM Studio NON VERIFIE tolere par 404) + integration ui.py (zone « Prompteur IA » : style/modele/bouton, apercu avant/apres, « Appliquer »). Tests : tests/test_llm_local.py (11) + 4 tests ui ; suite complete `pytest -q` -> 79 passed. py_compile OK ; gate imports legers OK (llm_local n'importe que json/urllib ; customtkinter absent de sys.modules apres import).
+- T3.1 Ruling : annulation dediee `_annulation_llm` (event separé de `_evenement_annule`, posé par `_annuler`) verifiee AVANT l'appel et sur le resultat -- urllib n'est pas interruptible en cours d'appel -- cout si faux : une requete LLM deja partie finit quand meme (delai borne par DELAI_CHAT=300s), l'apercu n'est pas affiche (revérification post-appel).
+- T3.1 Ruling : le prompteur refuse de demarrer si `_occupe` (generation/telechargement en cours) -- partager la VRAM avec un LLM local volumineux risquerait l'OOM -- cout si faux : l'utilisateur attend la fin de l'operation en cours (message clair), pas de blocage reel.
+- T3.1 Ruling : modele selectionne introuvable -> erreur listant les 3 premiers disponibles, SAUF s'il n'en reste qu'un (alors celui-la est utilise) ; la liste /api/tags est TOUJOURS republiée pendant chaque clic (rattrapage si l'app a demarre sans serveur) -- cout si faux : un utilisateur avec plusieurs modeles doit recliquer apres correction du menu.
+- T3.1 Ruling : thread de demarrage `_thread_modeles_llm` passe sur LlmError silencieusement (commente) -- critere T3.1 exige un message clair au CLIC, pas au demarrage -- cout si faux : menu « (aucun serveur) » jusqu'au premier clic, ou l'erreur claire s'affiche.
+- T3.1 Ruling : le test `test_thread_llm_serveur_absent_message_clair` normalise les accents (NFD) comme son homologue de test_llm_local -- RED initial cause par « Démarrez » accentue, pas par le code -- test-only, aucune logique touchee -- cout si faux : nul.
+- T3.2 complete : traduction FR->EN opt-in (case « Traduire », decochee par defaut, bilinguisme NON VERIFIE au scout) + suggestion de prompt negatif ; reutilisent discuter() avec SYSTEME_TRADUCTION / SYSTEME_NEGATIF (aucun nouveau mecanisme reseau). Tests : 1 test llm_local + 3 tests ui ; suite complete `pytest -q` -> 83 passed. py_compile OK.
+- T3.2 Ruling : le champ « Prompt négatif » existant est REMPLACE par la suggestion sans confirmation -- statut « champ précédent remplacé » affiché ; alternative = askyesno (bruit pour un champ de travail) -- cout si faux : une suggestion manuelle non vide est perdue (reconstituable, une ligne).
+- T3.2 Ruling : _thread_negatif ne republie PAS la liste des modeles (contrairement a _thread_llm) -- le clic « Suggérer un négatif » suit toujours un « Améliorer le prompt » ou un démarrage qui l'ont déjà fait -- cout si faux : menu modèle périmé possible sur tout premier clic direct ; l'erreur « introuvable » n'existe pas sur ce chemin (le modele est envoyé tel quel).
+- T3.3 complete : bibliothèque prompts.json (favoris + styles réutilisables / suffixes) + insertion par clic + import de corpus numéroté « [n] description » alimentant le lot T2.2. Module prompts_lib.py (stdlib json/os/re, contrat absent/vide/corrompu -> vide comme file_travaux) + zone « Bibliothèque » ui.py (menus favoris/styles, boutons Insérer / ★ Favori / + suffixe / Nouveau style…) + 3e mode de _importer_lot. Tests : tests/test_prompts_lib.py (6) ; suite complete `pytest -q` -> 89 passed. py_compile OK ; gate imports legers OK (prompts_lib n'importe que json/os/re).
+- T3.3 Ruling : le corpus numéroté est ajouté comme 3e valeur du menu format de _importer_lot (« corpus numéroté ([n] …) », branche prompts_lib.depuis_corpus) au lieu d'un bouton d'import séparé -- réutilise toute la file de création de travaux T2.2 (aperçu, réglages, file_travaux) sans duplication -- cout si faux : l'utilisateur trouve moins directement l'import de corpus (il choisit le mode dans la dialogue existante).
+- T3.3 Ruling : aucune suppression de favori/style dans l'UI (pas de bouton « supprimer ») -- le plan ne la nomme pas (YAGNI) ; prompts.json reste éditable à la main -- cout si faux : un favori obsolète se supprime en éditant le JSON.
+- T3.3 Ruling : « Nouveau style » = deux askstring séquentielles (nom, puis suffixe) -- aucune dialogue personnalisée demandée par le plan -- cout si faux : ergoêtre réduite pour un suffixe long ; reste à éditer prompts.json pour un style structuré.
+- T3.3 Ruling : une ligne de corpus SANS numéro « [n] » est conservée telle quelle par depuis_corpus (et non jetée) -- le corpus peut mélanger numéroté et libre sans perte -- cout si faux : un « [12] » mal formaté en milieu de ligne survit dans le prompt du lot.
+- T3.3 Ruling : « Insérer » remplace le prompt courant (delete+insert), « + suffixe » l'ajoute à la fin avec un espace séparateur -- sémantique distincte assumée : le favori est un prompt complet, le style un suffixe -- cout si faux : l'utilisateur qui voulait ajouter un favori à la prompt actuel doit le faire à la main.
+- Correction (pré-flight T3.3) : la ligne « Pre-flight » ci-dessus affirmait que la regex NUM_DESC_RE `^\s*\[(\d+)\]\s*` existe dans file_travaux.analyser_prompts -- FAUX : elle n'existait nulle part dans le projet et est CRÉÉE par prompts_lib.py (T3.3). file_travaux.analyser_prompts est inchangé et compatible (depuis_corpus rend des lignes nues, consommables par le mode « un prompt par ligne »).
+- Revue finale : revue whole-phase par contexte neuf (opus), fichiers lus directement (pas de git diff) ; 0 Critical, 2 Important, 2 Minor, 4 points « declined to judge » (chaque point rejugé ci-dessous par effet).
+- Final: fixed Important 1 (pas d'état occupé propre au prompteur : deux opérations LLM concurrentes possibles, bouton_generer pas coupé pendant le LLM, annulation inatteignable jusqu'à 600 s) -- test_llm_deja_en_cours_refuse_un_deuxieme_operation + test_demarrer_llm_marque_occupe_et_coupe_la_generation + test_fin_llm_remet_letat_occupe RED→GREEN ; `_llm_occupe` partagé + `_etat_boutons(True)` pendant le LLM -- suite `pytest -q` -> 93 passed.
+- Final: fixed Important 2 (« aucun appel réseau hors localhost » non tenu : urllib suit http_proxy ET le proxy système Windows, les prompts pouvaient transiter par un tiers) -- test_lister_modeles_ignores_le_proxy RED (WinError 10061 vers le proxy mort 127.0.0.1:1, serveur local injoignable) → GREEN via `_OPENER = build_opener(ProxyHandler({}))` dans llm_local -- suite -> 93 passed.
+- Final: minor (deferred): 404 sur /api/chat ambigu entre « endpoint absent » et « modèle inconnu » ; si le second appel /v1/* renvoie aussi 404, le message final dit « Serveur LLM injoignable » alors que le serveur tourne (scénario : premier clic « Suggérer un négatif » sur le placeholder « (aucun serveur) ») -- `_thread_llm` est protégé par la validation modèle/amorce de liste, `_thread_negatif` non (ruling T3.2 assumé).
+- Final: minor (deferred): le menu modèle LLM et les menus bibliothèque sont remis à la première entrée à chaque rafraîchissement (`llm_modeles` republié à chaque clic, `_rafraichir_bibliotheque` après chaque mutation) -- la sélection utilisateur peut sauter silencieusement ;garder la sélection si encore présente serait le correctif.
+- Final: Ruling : prompts.json (et config.json, travaux) sauvegardés NON atomiquement (pas de temp+rename) -- contrat établi du projet (file_travaux.py documente « absent/corrompu -> vide »), prompts_lib aligné -- coût si faux : une coupure pendant l'écriture corrompt le fichier qui se réinitialise silencieusement (favoris/style perdus).
+- Final: Ruling : les erreurs LLM gardent les wrappers français autour du détail brut urllib (anglais, ex. « HTTP Error 404 ») -- cohérent avec le reste de l'app, la règle français couvre les chaînes propres -- coût si faux : détail technique anglophone dans une messagebox française.
+- Final: Ruling : `option_modele_llm` n'est pas rafraîchi quand le serveur meurt en cours de session -- le clic suivant produit un « injoignable » exact (le serveur est réellement parti) -- coût si faux : menu figé jusqu'au prochain succès, message encore fiable.
+- Final: Ruling : l'aperçu avant/après (`_afficher_apercu_llm`) n'est pas modal (pas transient/grab_set) -- sémantique du bouton « Appliquer » documentée, une Toplevel Windows s'affiche au-dessus du parent -- coût si faux : une édition manuelle du prompt pendant l'aperçu peut être écrasée par « Appliquer ».
+- Correction (VERIFICATION_PHASE3.md) : deux imprécisions du rapport de phase relevées par la revue et corrigées dans le fichier -- (a) 6 hits customtkinter et non 7 (prose uniquement, verdict inchangé) ; (b) `_thread_modeles_llm` ne touche pas `_annulation_llm` (seulement file.put).
+- BugFix (signale par l'utilisateur apres livraison) : `messagebox.askstring` n'existe PAS dans tkinter (elle vit dans simpledialog) -> AttributeError au clic sur « Nouveau style » (T3.3) et, meme bug herite de la Phase 2 jamais clique, sur « Enregistrer un preset ». Correctif : helper module `_demander_texte(titre, invite)` base sur `ctk.CTkInputDialog(title=..., text=...).get_input()` (API VERIFIEE dans le venv : rend None si annule, la saisie sinon), aux 4 sites ; le parametre `initialvalue=""` de l'ancien appel preset n'a pas d'equivalent et disparait (comportement identique : champ vide). Tests : 3 tests ui RED->GREEN (dialogue CTk, _nouveau_style, _enregistrer_presets_ui) ; suite `pytest -q` -> 96 passed. py_compile OK.
+- BugFix Ruling : CTkInputDialog (dependance deja installee, natif au theme) plutot que tkinter.simpledialog.askstring -- cohérent avec l'app CustomTkinter -- cout si faux : fenetre au style different du reste de l'interface.
+- BugFix (signale par l'utilisateur apres livraison) : un favori long elargit le CTkOptionMenu des favoris (customtkinter 6.0.0 : `dynamic_resizing=True` par DEFUT, verifie dans le venv) -> la ligne_biblio debordait de la colonne figee de 760 px et les boutons de droite (styles, « + suffixe », « Nouveau style... ») devenaient inaccessibles ; le popup déroulant se dimensionnait aussi sur le texte complet. Correctif : (1) les favoris n'entrent plus dans le menu que tronqués et numérotés « N. debut... » (helpers purs `_vue_favori` / `_favori_choisi`, `_APERCU_FAVORI = 30`) et « Insérer » retrouve le texte COMPLET par le numéro via prompts_lib.charger() ; (2) `dynamic_resizing=False` sur option_favoris ET option_styles (les deux tiennent des données utilisateur ; la largeur 260/140 est tenue, le texte rogné a l'affichage). Tests : 4 tests ui RED->GREEN (vue tronquee/numerotee, re-mapping, rafraichissement, insertion du texte complet) ; suite `pytest -q` -> 100 passed. py_compile OK.
+- BugFix Ruling : troncature + numero (pas de full-text dans le menu) plutot que dynamic_resizing=False seul -- le parametrage natif tient la LARGEUR du menu mais pas celle du popup tk Menu (dimensionnee sur le plus long label : un favori de 2600 caracteres rendrait la liste deroulante inutilisable) ; coût si faux : l'apercu de 30 caracteres peut masquer la difference entre deux favoris proches, le numero distingue et l'insertion reste exacte.
+- BugFix Ruling : `test_nouveau_style_enregistre_via_un_dialogue_texte` desormais hermetique (charger double) -- il lisait le vrai prompts.json du projet (desormais non vide : favoris utilisateur) et aurait casse des que la bibliotheque contenait des donnees ; coût si faux : aucun (le double reproduit l'etat ou le test etait ecrit).
+- Data : import de styles_en.txt dans prompts.json -- 150 styles (format « [N] nom » + ligne de suffixe) parsés via prompts_lib.NUM_DESC_RE, fusionnés via ajouter_style (0 remplacement, favoris conservés, total 153 styles). Pas de changement de code ; vérifié par asserts (150 distincts, nom+texte non vides) et relecture par prompts_lib.charger().
+- Feature : filtre du menu des styles -- champ CTkEntry « filtrer les styles… » a droite de l'entete Bibliotheque ; a chaque KeyRelease, _filtrer_styles resaisit option_styles avec les noms contenant la saisie (_styles_filtres : sous-chaîne insensible a la casse, filtre vide -> liste intacte, sans correspondance -> « (aucun) »). Motif : 153 styles, le menu tk n'a pas de defilement. 2 tests RED->GREEN (ui._styles_filtres + Application._filtrer_styles), suite 102 passed.
+- Feature : menus bibliotheques defilants a la molette, le filtre est retire -- nouvelle classe ui._MenuDeroulant (bouton + CTkToplevel sans bordure + CTkScrollableFrame, molette liee au canevas, fermeture au choix d'une entree ou au clic hors pop-up et hors bouton) remplace les deux CTkOptionMenu (favoris et styles) : les menus Tk n'ont pas de defilement, 153 styles debordaient l'ecran. API conservee (configure(values=)/set/get) donc _rafraichir_bibliotheque, _inserer_favori et _ajouter_suffixe inchanges ; vues tronqutees numérotees des favoris conservées. Retire : _styles_filtres, _filtrer_styles, champ filtre et ses 2 tests. 2 nouveaux tests RED->GREEN sur la logique sans Tk, suite 102 passed ; verifie en Tk reel par probe (ouverture, defilement molette, choix+commande+fermeture, rouverture) puis probe supprime.
+- Feature : bouton « Préfixe » + « Nouveau style… » sur sa propre ligne -- _ajouter_prefixe insère le texte du style sélectionné en début de prompt (insertion en 1.0, espace de séparation si contenu existant) ; le garde-fou « aucun style » et la recherche du texte sont extraits dans _texte_du_style, partagé par Préfixe et + suffixe (comportement du suffixe inchangé). « Nouveau style… » déménagé dans une ligne en dessous : la ligne bibliothèque passe de 782 a ~741 px logiques, donc dans la colonne fixe de 760 (débordement préexistant résolu au passage). 1 test RED->GREEN, suite 103 passed.
+- Feature : modification du prompt par instructions au LLM local (« Modifier ») : SYSTEME_MODIFICATION (llm_local), _demarrer_modification/_thread_modification (ui.py) postant llm_resultat pour reutiliser l'apercu avant/apres et son bouton « Appliquer » (jamais d'ecrasement direct) ; _fin_llm reactive bouton_modifier_llm ; nouvelle ligne UI (champ instructions + bouton « Modifier ») ; 2 tests neufs + test occupe etendu (103->105).
+- Feature (2026-12-09) : modeles personnalises choisis dans les reglages -- nouveau « modele custom » (transformer) et « encodeur de texte », meme principe que vae_modele : valeur vide = composants officiels du depot, sinon id d'un depot HF OU dossier local (from_pretrained accepte les deux). configuration.py : cles `transformer_modele` / `encodeur_modele` (DEFAUTS + valider, chaines vides conservées). moteur.py : `_charger_transformer_alternatif` (QwenImage21Transformer2DModel) et `_charger_encodeur_alternatif` (Qwen3VLForConditionalGeneration), charges AVANT from_pretrained et passes en kwargs (passed_class_obj verifie dans diffusers 0.43 : le sous-dossier officiel n'est pas lu au disque, pas de double occupation RAM) ; erreur française ModeleAbsentError si dépôt/dossier invalide ; les deux clés ajoutées à `doit_recharger` (structurant). UI : deux champs CTkEntry sous le menu VAE (FocusOut -> sauvegarde, et re-collecte au clic sur « Générer ») ; `_collecter_reglages` / `_appliquer_fichier` alignes. Le processor officiel est conserve pour l'encodeur (vocabulaire identique sur un Qwen3-VL affine). Tests : test_configuration (cles conservees aller-retour), test_moteur (doit_recharger etendu + test charges/kwarg des deux composants et absence des kwargs quand vides) ; suite `pytest -q` -> 106 passed ; py_compile OK.
+- Feature (2026-12-09) : navigation dans l'arborescence des disques pour les modeles custom / encodeur -- bouton « … » a cote de chaque champ (ui._parcourir_dossier) : ouvre la boîte native tkinter `filedialog.askdirectory` (module deja importe et utilise pour askopenfilename) avec initialdir = dossier courant du champ si existant ; le dossier choisi est inscrit dans le champ puis config sauvée, annuler ne change rien. La saisie libre (id de dépôt HF) reste possible. Chaque champ passe dans une ligne CTkFrame transparente (motif existant des lignes). 1 test RED->GREEN (askdirectory doublé : annulation sans effet, choix inscrit + sauvegarde), suite `pytest -q` -> 107 passed ; py_compile OK.
+- Feature (2026-12-09) : le bouton « … » des modeles custom / encodeur choisit un FICHIER (demande utilisateur) -- `_parcourir_dossier` devient `_parcourir_fichier` : `filedialog.askopenfilename` (on peut parcourir l'arborescence ET ouvrir les dossiers pour prendre un fichier de poids .safetensors/.bin ; from_pretrained accepte un fichier unique verifie dans diffusers utils/hub_utils.py `_get_model_file` : `os.path.isfile -> chemin rendu tel quel`). initialdir = dossier du chemin deja saisi s'il existe ; la saisie libre (repo HF ou dossier local) reste possible, libelle de l'en-tete mis a jour (« fichier, dossier ou repo HF »). Test renomme/adapte (annulation, fichier choisi remplace l'ancienne valeur + sauvegarde, initialdir), suite `pytest -q` -> 107 passed ; py_compile OK.
+- BugFix (2026-12-09) : fichiers .safetensors UNQUES (format ComfyUI) dans transformer_modele / encodeur_modele -- l'entree precedente croyait from_pretrained accepter un fichier nu : FAUX pour la resolution de config (diffusers `get_config_dict` lit le chemin comme un config.json -> OSError « not a valid JSON file » ; c'etait l'echec reel derriere les 2 avis du terminal de l'utilisateur, lesquels viennent du depot HF du VAE et sont inoffensifs). moteur.py : `_deplier_gate_up` (poids fusionnes ComfyUI « …img_mlp.gate_up.weight » [2N,H] -> « gate_layer » [N,H] + « proj » [N,H] ; conversion verifiee exactement egale aux tenseurs officiels, maxdiff 0.0) et `_cles_encodeur_officiel` (« model.X » plat -> « model.language_model.X », visuels et lm_head conserves). Chargeur transformer, fichier unique : config lue dans <base>/transformer/config.json, modele construit via from_config sous `no_init_weights()` + dtype par defaut bf16 (allocation sans initialisation, pas de fp32 aleatoire ; les tenseurs calcules a l'init -- rope freqs -- restent REELS et float32, un device meta les laisserait sur META, sonde le confirme), puis load_state_dict STRICT. Chargeur encodeur, fichier unique : `from_pretrained(None, config=<base>/text_encoder, state_dict=…, dtype=bf16)` (strategie documentee config+state_dict ; le chemin positionnel None est EXIGE par transformers v5) + garde-fou dimensionnel bon marche (embed_tokens vs hidden_size officiel : un fichier 4B etait rejete apres ~7 min de chargement complet, desormais en 0 s) ; toute incompatibilite -> ModeleAbsentError franc, laissee passer telle quelle par charger() (sauf-go `except ModeleAbsentError: raise`). Tests : 5 nouveaux (split gate_up, reindexation, chargement fichier unique x2, erreur 4B via le garde-fou), 2 existants adaptes (config.json ecrite dans tmp_path). Verification REELLE sur les poids de l'utilisateur (sonde -I) : transfo 14,2 Go charge en ~8-25 s (7 115 124 736 parametres bf16), encodeur 8B ok, encodeur 4B fp8 rejete en 0 s avec message clair. Docstring `_parcourir_fichier` corrigee (.safetensors uniques convertis, plus « acceptes directement »). Gate : `pytest -q` -> 112 passed ; py_compile OK.
+- BugFix Ruling : les .bin (pickle) ne sont pas convertis, seuls les .safetensors uniques le sont -- format ComfyUI courant et chargement sans pickle (surete) ; la saisie libre d'un dossier local multi-fichiers reste couverte par from_pretrained -- cout si faux : un fichier .bin choisi au navigateur echouera au chargement avec l'erreur generique (le navigateur ne filtre pas l'extension).
+- BugFix (2026-12-09) : image de bruit avec un encodeur unique « fp8_scaled » ComfyUI (signale par l'utilisateur) -- cause : les 252 poids F8_E4M3 du fichier etaient verses bruts en bf16 par from_pretrained(state_dict=…) SANS multiplier par leur echelle F32 (les cles « …weight_scale » et « …comfy_quant » passes en UNEXPECTED, donc ignorees en silence) ; valeurs d'encodeur fausses -> embeddings de texte garbage -> bruit. Correctif : `_dequantiser_fp8` (moteur.py) applique la convention ComfyUI « vraie valeur = fp8.float() * echelle scalaire », verse en bf16 et RETIRE les cles de quantification (fin du LOAD REPORT bruyant) ; branche fichier unique de `_charger_encodeur_alternatif` : `_cles_encodeur_officiel(_dequantiser_fp8(load_file(src)))`. Message d'incompatibilite aligne (« bf16 ou fp8_scaled convient ; un fichier 4B a d'autres dimensions »). Sémantique verifiee numeriquement sur les poids reels (sonde safe_open, 3 tensurs : erreur relative 2,6 % dequantise = bruit de quantification normal, contre 500-800x en brut) ; sonde bout-en-bout sur la config reelle de l'utilisateur : transfo bf16 ok, encodeur 8B fp8_scaled ok (chargement NET, aucun rapport), encodeur 4B fp8 rejete en 15 s avec message clair (le garde-fou dimensionnel ne se déclenche que sur la dimension, pas le format). Le transformer n'a PAS besoin de cette conversion : son load_state_dict(strict=True) echouerait BRUYAMMENT sur un fichier fp8 (cles inattendues) au lieu du silence de transformers. Test : test_dequantiser_fp8_remultiplie_par_l_echelle_et_nettoie ; suite `pytest -q` -> 113 passed ; py_compile OK.
+- Feature (2026-12-09) : transformer « nvfp4 » ComfyUI chargeable via transformer_modele (demande utilisateur : qwen_image_2.1_nvfp4.safetensors, 4,2 Go) -- moteur.py `_dequantiser_nvfp4` : décodage NVFP4 au format ComfyUI (poids FP4 E2M1 emballés 2 par octet uint8, l'élément PAIR dans le nibble HAUT ; échelles de bloc de 16 éléments le long de K en fp8_e4m3 dans l'agencement « blocked » cuBLAS, inverse du to_blocked de comfy/float.py ; échelle globale F32 `…weight_scale_2` ; formule w = fp4 * échelle_bloc * globale), déquantifié en bf16 AVANT `_deplier_gate_up` + versement strict (no-op si aucune clé weight_scale_2, donc fichiers bf16 inchangés). Format décodé en inversant le fichier, vérifié contre la source bf16 (to_q / gate_up fusionné / img_mlp.out : relative_rmse 0,0942 / 0,0947 / 0,0946 vs manifeste 0,0944 / 0,0947 / 0,0946 ; corr 0,9955) ; le manifeste .json n'est qu'une référence de précision, l'en-tête safetensors suffit à la détection. config.json : transformer_modele désormais sur le fichier nvfp4. Tests : 2 nouveaux (synthétique nibbles/blocs/globale + no-op ; sonde fichier réel 0,09 < rel < 0,10, skip si modèles absents) ; chargement réel bout-en-bout : 31 s, 7,12 Md paramètres bf16, strict OK ; suite `pytest -q` -> 115 passed ; py_compile OK.
+- Feature Ruling : nvfp4 déquantifié en bf16 AU CHARGEMENT (pas de poids gardés packés ni de GEMM fp4 natif) -- le transfo rejoue ses 192 matrices quantifiées à CHAQUE step (la déquantification par forward à la Fp8Linear coûterait 30-60x par image alors que l'encodeur ne tourne qu'une fois) ; les 32 Go de VRAM portent déjà le transfo bf16 (14 Go) -- coût si faux : le fichier nvfp4 ne fait gagner que le disque (4,2 vs 14 Go) et le transfert au chargement, la mémoire d'exécution est identique au bf16 ; voie de upgrade : torch._scaled_mm en float4_e2m1fn_x2 (dispo dans torch 2.9.1 du venv) si VRAM ou vitesse devient limitante. (2026-12-09 : corrigé -- cette voie est désormais planifiée et implémentée par plan_parametre.txt, cf. section « Plan parametre » en fin de fichier.)
+
+## Plan parametre : quantisation native fp4/fp8 + onglet Paramètres (2026-12-09)
+
+- Sonde GPU (2026-12-09, RTX 5090, capacité (12,0), torch 2.9.1+cu128) : faits F1-F6 figés, base du plan de quantisation native fp4/fp8 ; corrige l'arbitrage « nvfp4 déquantifié en bf16 AU CHARGEMENT » ci-dessus (la voie de upgrade y était notée comme future, elle est desormais planifiee).
+- F1 : signature officielle de l'op (schéma aten, introspectable) : `aten::_scaled_mm(Tensor self, Tensor mat2, Tensor scale_a, Tensor scale_b, Tensor? bias=None, Tensor? scale_result=None, ScalarType? out_dtype=None, bool use_fast_accum=False) -> Tensor`.
+- F2 : fp8 tensor-wise FONCTIONNE sur sm_120 (a et b en float8_e4m3fn, b en colonnes, scale_a/scale_b = scalaires fp32 ; erreur relative 0.036 contre la référence bf16 sur données aléatoires, échelles 1.0).
+- F3 : fp8 row-wise NON supporté par l'appareil (« Rowwise scaling is not currently supported on your device ») ; le bloc 128x128 (échelles fp32 (1,1)) fonctionne mais n'est pas utile ici.
+- F4 : fp4 « Blockwise 1x16 » (nvfp4) ACCEPTÉ PAR L'OP (le message d'erreur complet l'énumère) : « a and b should be float4 (packed 2x), scales should be float8_e4m3fn, scale_a should have 512 elements and scale_b should have 512 elements, and both should be contiguous » (pour M=16, K=64, N=32) ; les 512 = 128 lignes x 4 colonnes, c'est-à-dire l'agencement « blocked » PADDÉ de cuBLAS, exactement celui que `_dequantiser_nvfp4` (moteur.py:154-188) sait défaire : nb=ceil(n/128), nc=ceil((k/16)/4), aplati en fp8_e4m3 contigu. La sonde n'a PAS vérifié le GEMM fp4 jusqu'au bout (les échelles passées avaient de mauvaises formes) : la tâche 4 du plan fixera l'appel exact par un test synthétique.
+- F5 : dans les fichiers ComfyUI nvfp4 : 2 poids fp4 par octet uint8, l'élément PAIR dans le nibble HAUT (ordre de déballage canonique : moteur.py:184, _LUT_FP4) ; échelles de bloc (16 éléments le long de K) en fp8_e4m3 dans l'agencement blocked déjà présent dans le fichier ; échelle globale F32 « …weight_scale_2 ».
+- F6 : CTkTabview existe bien dans customtkinter 6.0.0 (vérifié par import) -- base de l'onglet Paramètres prévu par le plan.
+- UI (2026-12-09, tache 7) : onglets dans la colonne reglages -- `ctk.CTkTabview(gauche, corner_radius=0)` remplace la frame defilante unique (ui._construire_interface) ; deux frames defilantes dedans, `s = onglets.add("Génération")` (self.schede, inchangé) et `s_param = onglets.add("Paramètres")` (self.schede_param, neuf) ; les blocs « Offload GPU <-> CPU », « Décharger le modèle si inactif », case « Encodeur fp8 natif », VAE et « Modèle custom / encodeur » changent de parent vers s_param, tout le reste (prompt, prompteur IA, bibliotheque, resolution, curseurs, seed, scheduler, tiling, presets, file, barres, boutons, statut) reste dans s. Aucun nom d'attribut ni logique change : `_collecter_reglages` et `_appliquer_fichier` continuent de fonctionner tels quels. Aucun test Tk possible (patron du projet) : suite `pytest -q` -> 128 passed (identique a l'avant) + smoke test Tk reel (Application construite, onglets « Génération » / « Paramètres » presents, les 6 reglages deplaces bien enfants de l'onglet Paramètres, app.py survit 8 s sans traceback). Verification visuelle (defilement de chaque onglet, persistance config.json, fenetre 1480x820) reste a faire par l'utilisateur.
+- Clôture (2026-12-09, tâche 9) : menu « Quantisation du transformer (fichiers ComfyUI) » dans l'onglet Paramètres après « Encodeur fp8 natif » (auto/aucune/fp8/fp4, persisté via valider()) -- clôt le plan (tâches 1-9 implantées : config, GPU, format + chemin, GEMM natif fp8/fp4, chargement natif + repli bf16, resoudre_serveur, onglets, persistance LLM). Sonde tâche 5 (nvfp4) : débruitage 2 steps 24.3 s natif (16.9 + 7.4) contre 367.48 s/itération bf16 ; totaux generer() 83.1 s contre 2173.5 s ; chargement 9.2 s contre 46.5 s ; fichiers 3.91 contre 13.25 Gi (ratio 3.39). Amendement R-4a : tolérance fp4 0.05 -> 0.12 dans les 2 tests fp4 (erreur L2 relative ; fp8 inchangée 0.05). Suite : 131 passed.
+- Correctif UI (2026-12-09, post-plan) : regression signalee par l'utilisateur -- apres execution du plan, les pages d'onglets « Génération » et « Paramètres » n'affichaient aucune option ni bouton. Cause : les deux CTkScrollableFrame de `_construire_interface` n'etaient jamais packes ; dans customtkinter 6.0.0, CTkScrollableFrame enveloppe son contenu dans une frame interne (`_parent_frame`) que seuls ses pack()/grid() surcharges gerent -- sans appel, ce conteneur reste sans gestionnaire de geometrie (1x1 px) et tout le contenu des deux pages est invisible. Le smoke test de la tache 7 verifiait l'appartenance des reglages a l'onglet Paramètres, pas leur visibilite (winfo_manager). Correctif : `s.pack(fill="both", expand=True)` et `s_param.pack(fill="both", expand=True)` juste apres la creation des frames (ui.py). Regression couverte : `tests/test_ui.py::test_pages_onglets_emboitees_dans_leur_onglet` (RED observe « winfo_manager() == '' » puis GREEN). Sonde Tk apres correctif : chaines complètes mappees 1140x1146 pour la page courante, bouton segmente « Génération »/« Paramètres » visible (233x39, courant « Génération »), page Paramètres emboitee (s'affichera au clic). Suite : 133 passed.
+
+## BugFix 2048x2048 « Mémoire GPU insuffisante » (2026-12-10)
+
+- BugFix (2026-12-10) : a 2048x2048, message « Mémoire GPU insuffisante » alors que le moniteur affiche la VRAM pas pleine (signale par l'utilisateur). Cause racine confirmee par sonde (-I, reglages reels du config.json, 2048x2048, 4 steps, etat GPU reel) : l'OOM survient au DECODAGE VAE non tile (`autoencoder_kl_qwenimage21.py`, `F.normalize` en fp32 : « Tried to allocate 4.50 GiB ») par-dessus ~24 Go deja alloues par le processus (pic de denbruit 16k tokens, `max_memory_allocated` 25,6 Go) ; le moniteur n'affiche que l'allocation stable de l'offload sequentiel (~6,6 Go) echantillonnee toutes les 2 s : les pics transitoires (~+19 Go) et les autres processus GPU (LLM Ollama ~22 Go, desktop) lui sont invisibles, d'ou la contradiction apparente. Instruction utilisateur : « il faut que tu sortes de la memoire sinon ça n'ira pas ». Correctif : (1) `llm_local.liberer_memoire(url)` : decharge de la VRAM les modeles qu'Ollama garde charges (GET /api/ps puis POST /api/generate `keep_alive=0` par modele), best effort (serveur absent ou API inconnue type LM Studio -> 0, ne leve JAMAIS) ; (2) `ui._liberer_vram_llm(reglages)` appele en debut de chaque travail dans `_thread_generation` ET `_thread_file` (aucun appelant sans protection), statut « LLM local déchargé de la VRAM (n) » si descharge ; (3) `_gerer_erreur`/MemoireSaturee : traceback complet (avec le message brut de torch et les chiffres réels) journalise dans erreurs.log au lieu d'etre avale, detail affiche dans l'avertissement, conseil perime « passe l'offload en sequentiel » retire (l'utilisateur l'avait deja) au profit de « fermez les apps GPU / baissez la resolution / activez le tuilage VAE ». Tests : 3 nouveaux RED->GREEN (decharge par modele + corps keep_alive=0 verifie, serveur sans /api/ps -> 0, port mort -> 0), suite `pytest -q` -> 149 passed ; py_compile OK.
+- BugFix Ruling : decharger TOUS les modeles charges d'Ollama (pas seulement celui du prompteur de l'app) -- c'est la seule facon de liberer les ~22 Go ; un autre outil (ou la session assistant) utilisant Ollama en parallele verra son modele recharger automatiquement au prochain appel -- cout si faux : une attente de rechargement (quelques secondes) pour tout utilisateur concurrent d'Ollama.
+- BugFix Ruling : le tuilage VAE reste au reglage utilisateur (false) et pas de `empty_cache`/`expandable_segments` -- la sonde montre que le denbruit passe avec ~23 Go libres ; si un OOM au décodage recurait par fragmentation, le levier suivant est `vram_tiling=true` (deja une option de l'interface) ou PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True -- cout si faux : une allocation unique de 4,5 Go peut encore echouer alors que la VRAM parait libre.
+- BugFix (2026-12-10, itération 2) : l'OOM au décodage 2048x2048 recurait malgré le déchargement d'Ollama de l'itération 1 (trace utilisateur : `F.normalize` fp32 « Tried to allocate 4.50 GiB », 29,27 Go autorisés -- plafond `set_per_process_memory_fraction(vram_max=0.92)` --, 23,89 Go alloués par le processus, 1,50 Go réservé ; l'allocation contiguë unique échoue malgré les 4,73 Go « libres » au moment de l'erreur, `vram_tiling=false` gardant le décodage entier d'un bloc). C'est exactement le scénario prédit par le Ruling ci-dessus. Correctif : `moteur._appeler_avec_repli(kw)` aux DEUX points d'appel du pipeline (boucle seed_par_image et appel mono) : au `torch.cuda.OutOfMemoryError`, on sort du bloc except (l'exception et sa traceback, qui retiennent les tenseurs du décodage échoué, sont détruites), `torch.cuda.empty_cache()`, le `torch.Generator` est recréé sur `initial_seed()` (contrat D5 : la seed gravée reproduit toujours l'image), `vae.enable_tiling()`, puis UNE nouvelle tentative ; un second OOM remonte `MemoireSaturee` comme avant. Tests : 3 nouveaux RED->GREEN (repli mono : 2 appels, `tiling` activé, seeds [1234,1234] ; seed_par_image : seeds [7,8] préservées, générateurs initial_seed [7,7,8] ; OOM persistant : `MemoireSaturee` après exactement 2 appels), suite `pytest -q` -> 152 passed ; py_compile OK.
+- Vérification réelle (2026-12-10) : sonde jetable (-I, vrais réglages config.json, 2048x2048, 4 steps, seed 4242 ; la sonde décharge elle-même Ollama par l'API `keep_alive=0` -- « sortir de la mémoire » -- après 150 s d'attente pour ne pas couper le tour en cours) : 32,50 Go libres après déchargement, chargement 64,3 s (bf16 : la quantisation native est indisponible avec le LoRA turbo actif, repli « déquantification bf16 » annoncé par le moteur), premier appel : 4 steps (~22 s) puis OOM au décodage -> « [moteur] OOM pendant la génération : repli (tiling VAE + libération des réserves CUDA), nouvelle tentative » -> second appel (~18 s de steps + décodage tuilé) -> « generation OK en 62,3 s : 1 image(s), seeds [4242] », `vae.use_tiling=True`, mémoire finale 6,48 Go alloués (offload séquentiel). Seule erreur de la sonde : sa propre sauvegarde JPEG d'une image RGBA (KeyError 'RGBA') -- l'app enregistre en PNG (ui._sauver_images : « RGBA préservé »), chemin réel non affecté.
+- BugFix Ruling : le repli retente l'appel ENTIER du pipeline au lieu de reprendre au décodage -- le débruitage est rejoué à l'identique (graine réinitialisée sur `initial_seed()`) donc l'image est celle que le premier appel aurait produite, et c'est le seul point de reprise possible sans découper le `__call__` de diffusers ; le tuilage activé par le repli reste actif sur le pipeline vivant jusqu'au rechargement (coutures supprimées par le VAE texture-fix déjà réglé de l'utilisateur, cf. commentaire vae_modele dans configuration.py) -- cout si faux : ~2x le temps de débruitage sur la première génération 2048x2048 après rechargement (mesuré : 22 s + 18 s pour 4 steps) ; si ce double débruitage dérange : `vram_tiling=true` dès le départ ou PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True.
+
+## Feature : scheduler « heun » (haute fidélité) + réglages FlowMatch du cahier des charges (2026-12-10)
+
+- Feature (2026-12-10) : demande utilisateur (« ajoute les schedulers manquants et implante ces réglages ») sur les schedulers FlowMatch de Qwen-Image-2.1. Constat initial (vérifié sur diffusers 0.43.0 installe) : la quasi-totalite du cahier des charges existait deja -- « euler » (scheduler officiel, décalage dynamique exponentiel adapte a la resolution via mu/base_shift 0.5/max_shift 0.9, « indispensable en 2K »), « euler_stochastique » (stochastic_sampling=True, rendu organique anti peau plastique), curseur shift 0-12 (0 = automatique ; shift eleve ~3.0 = structure globale, bas ~1.0 = micro-details). SEUL manquant : FlowMatchHeunDiscreteScheduler (ordre 2, deux passes modele par etape, meilleurs textures fines/mains, temps ~2x). Blocage verifie : la classe native n'accepte que `set_timesteps(steps, device)` alors que `QwenImage21Pipeline` passe `sigmas=` et `mu=` (retrieve_timesteps leve ValueError) -> sous-classe paresseuse `moteur._classe_heun()` : refait le calendrier natif (grille sigma, `repeat_interleave(2)` des sigmas -> 2N-1 callbacks) avec le meme decalage exponentiel que l'Euler officiel (`exp(mu)/(exp(mu)+(1/sig-1))`) quand use_dynamic_shifting=True, sinon decalage constant config.shift (mu ignore) ; `register_to_config` porte base_image_seq_len/max_image_seq_len/base_shift/max_shift du modele (sinon le calcul de mu du pipeline utiliserait ses defs diffusers 4096/1.15 : courbe fausse en 2K, mu ~1,31 vs ~3,23 a seq 16384). Nouvelle branche « heun » dans `_construire_scheduler`, whitelist valider() et `SCHEDULEURS` UI alignees, preset « Haute Fidelite (heun) » (1:1, 30 steps, cfg 1.0, shift 0) ajoute. Progressation : `_callback_pas` borne a `min(i+1, steps)` -- Heun declanche plus de callbacks que d'etapes (barre > 100 %, « etape 55/40 »). Tests : 2 nouveaux RED->GREEN (heun : ordre 2, config officielle portee, set_timesteps(sigmas,mu) compatible, timesteps 2N-1 decroissants, mu>0 repousse la courbe, step() unique OK, shift manuel 3.0 constant ; clamp de progression), suite `pytest -q` -> 154 passed ; py_compile OK.
+- Feature Ruling : la sous-classe reproduit le calendrier Heun natif sans shift_terminal -- diffusers ne l'implemente pas pour Heun (Euler officiel : 0.02 dans la config du modele) ; cout si faux : sigma terminal legerement different d'Euler a steps egaux ; voie de upgrade : etendre `_HeunQwen.set_timesteps` si une recette Heun officielle documentee apparait.
+- Feature Ruling : pas de support du modele Turbo (8 steps, shift 3.0 recommande par le cahier des charges) -- absent de l'app (modeles/ = Qwen-Image-2.1 plein) ; le curseur shift manuel (0-12) couvre deja shift 3.0 en decalage constant pour tout modele -- cout si faux : rien tant que le Turbo n'est pas charge ; le preset « Haute Fidelite (heun) » reste a ajuster si le Turbo arrive.
+
+## BugFix : double génération en 2048 + coutures verticales en tiling (2026-12-10)
+
+- BugFix (2026-12-10) : demandes utilisateur -- (1) « en 2048 la génération se fait toujours deux fois, la deuxième passe en décodage VAE tiling » ; (2) « en tiling il y a des traces verticales ». Cause racine : le tiling n'était réglé qu'AU CHARGEMENT (bloc vram_tiling dans charger(), inerte pour l'utilisateur : case décochée ou offload « cpu ») -- le décodage 2K partait donc SANS tuiles, OOMait (déjà documenté plus haut : F.normalize fp32, 4,5 Go), et le repli de _appeler_avec_repli rejouait TOUT le pipeline en tiling aux parametres DEFAUT de diffusers (256 px, pas 192 px => 64 px de recouvrement seulement, coutures visibles). Correctif : nouvelle methode `moteur._regler_tiling_vae(kw)`, source unique appelee par `_appeler_avec_repli` AVANT chaque appel pipeline -- haute résolution (>= `SEUIL_HAUTE_RES_PX` = 2 000 000 px, sépare les formats 2K ~4,2 MP des variantes « (1024) » ~1,05 MP, tous formats couverts : 2048x2048, 2400x1792, 1792x2400, 2528x1696, 1696x2528, 2752x1536, 1536x2752) => tiling FORCÉ en une seule passe avec `TUILE_ANTI_COUTURE_PX` 512 / `PAS_ANTI_COUTURE_PX` 256 (recouvrement 256 px au lieu de 64, mélange linéaire sur la moitié de la tuile ; multiples de 16 = compression spatiale du VAE Qwen-Image 2.1 ; recommandé par la communauté pour >= 16 Go de VRAM, la 5090 en a 32) ; sinon le comportement existant (vram_tiling honoré hors offload « cpu », sinon `vae.use_tiling = False` -- pas de disable_tiling() dans diffusers). Le bloc tiling de charger() est supprimé (plus que du pointing vers la nouvelle methode) ; le VAE étant deja chargé en bf16 (cf. _charger_vae_alternatif / kw_pipe), le conseil « bf16 pas fp16 » etat deja satisfait. Le repli OOM reste en filet de sécurité (parametres conservés : enable_tiling() sans argument preserve les reglages par le motif `or` de diffusers). Tests : FauxVAE étendu (parametres enregistres, use_tiling), `test_tiling_desactive_en_offload_cpu` réecrit au niveau génération (3 cas : offload cpu, sequentiel + case cochée, sequentiel + case décochée), nouveau `test_tuiles_forcees_anti_coutures_en_haute_res` (3 formats 2K, 1 seul appel pipeline, parametres (512,512,256,256)) ; les 3 tests du repli OOM existants passent inchangés. Suite `pytest -q` -> 155 passed ; py_compile OK.
+- BugFix Ruling : la case « Tiling VRAM » de l'interface ne s'applique plus qu'aux resolutions basse -- en 2K le tiling est force quoi qu'il arrive -- ; cout si faux : un utilisateur qui DESIRE le décodage entier en 2K (tres rare, c'est lui qui OOM) n'a plus ce choix ; voie de upgrade : rendre SEUIL_HAUTE_RES_PX réglable si un jour la VRAM le permet.
+- BugFix Ruling : pas de logique de tuiles plus petites dans le repli OOM (YAGNI) -- une tuile 512 px = 1/16 des pixels du décodage entier qui a OOMé, les 256 px par défaut sont déjà prouvés sur ce materiel ; si un OOM recurait avec 512 px, MemoireSaturee invite deja a baisser la resolution -- cout si faux : un second repli impossible en 2K si la VRAM est saturee par autre chose.
+
+## BugFix : progression fausse en UI ET console en 2048 (2026-12-10)
+
+- BugFix (2026-12-10) : signale par l'utilisateur -- « l'affichage des etapes n'est pas bon ni dans l'ui ni dans la console lorsque j'ai genere une image en 2048 ». Cause racine etablie par sonde jetable (rejeu reel des schedulers via `_construire_scheduler` + `set_timesteps`, supprimee apres coup) : avec le scheduler « heun » (ordre 2), le pipeline visite 2N-1 timesteps pour N steps ; (1) UI : `_callback_pas` bornait la progression a `min(i+1, steps)` (clamp ajoute pour eviter « etape 55/40 ») -> la barre atteignait 100 % a MI-PARCOURS (etape N/N a l'evaluation N de 2N-1) puis figeait pendant la 2e passe ; (2) console : le tqdm de diffusers (cree par le pipeline, jamais desactive par l'app) coexistait avec la barre de l'app et divergeait -- total 2N-1 + regle de mise a jour d'ordre 2 => plafonne a ~53 %. Les schedulers euler (euler, euler_stochastique, euler_animate, beta, ordre 1) etaient corrects (timesteps == N) : le constat porte sur heun, le seul ou les deux affichage divergent (les 2 crashes `_HeunQwen.set_timesteps` de erreurs.log a 14:41/14:47 etaient deja corrigés a 15:31). Correctifs : (1) `moteur._callback_pas` utilise le TOTAL REEL d'iterations `len(pipe.scheduler.timesteps)` (le pipeline appelle `set_timesteps` avant la boucle, donc la valeur est celle que le scheduler parcours vraiment), repli sur `steps` si le scheduler n'est pas joignable ; (2) `moteur.charger()` desactive le tqdm console via `pipe.set_progress_bar_config(disable=True)` (l'app a sa propre barre `ui.barre_generation`). Le doubl `FakePipeline` (conftest) rappelle desormais `set_timesteps(steps, mu=1.3)` avant sa boucle de callbacks, comme le vrai pipeline : sans cela le scheduler reel reconstruit par `_construire_scheduler` gardait ses timesteps perimes du constructeur (1000 entrees) comme total -- detecte par `test_generer_seed_par_image_produit_des_seeds_consecutives` (progression globale 6 -> 3000) ; `FauxScheduler` n'ayant pas `set_timesteps`, les autres tests sont inchanges. Tests : 2 nouveaux RED->GREEN (`test_callback_pas_total_reel_ordre_2` : 2N-1 timesteps -> dernier point (2N-1, 2N-1), mi-parcours (N, 2N-1) ; `test_charger_desactive_le_tqdm_console`) ; suite `pytest -q` -> 157 passed ; py_compile OK.
+- BugFix Ruling : le tqdm console est DESACTIVE plutot que corrige -- la regle de mise a jour d'ordre 2 de diffusers plafonne structurellement sa barre sous 100 % pour heun (N mises a jour pour total 2N-1) ; l'app affiche deja sa propre progression (UI + ETA) -- cout si faux : plus de barre de progression dans le terminal pendant la generation (l'UI reste la source de verite).
+
+## Phase 4 : scout T4.0 (2026-12-10)
+
+- T4.0 (2026-12-10) : scout de faisabilite sur les points 1, 4, 5 (perimetre demande par
+  l'utilisateur ; points 2 et 3 deja couverts par le travail LoRA). Verdicts consignes dans
+  `RECHERCHE.md` §7, lu sur diffusers 0.43.0 INSTALLE (`pipeline_qwenimage21.py`,
+  `image_processor.py`, `autoencoder_kl_qwenimage21.py`, `pipeline_utils.py`) et sur
+  `accelerate/hooks.py` + `big_modeling.py`, plus configs locales `modeles/*/config.json`
+  et mesure en lecture seule sur les 194 PNG existants. (1) RGBA : OUI, la sortie PIL est deja
+  RGBA sans aucune option -- VAE 4 canaux en entree/sortie (`in_channels`/`out_channels` 4,
+  `z_dim` 64), `do_convert_rgb=False`, `numpy_to_pil` -> mode RGBA, et 189 des 194 PNG sont en
+  RGBA (les 5 RVB sont des apercus/vignettes repasses en RVB) ; dans ces 189, alpha minimal
+  global 9, aucun pixel a alpha 0, et sur les 52 fichiers a alpha faible aucun ne mentionne
+  « rgba » dans son prompt : la variation d'alpha est structurelle, pas commandee par le texte
+  -- un fond perfectement transparent reste a etablir par une generation (NON VERIFIE, seul
+  point ouvert de T4.1). (2) Apercu intermediaire : OUI, `callback_on_step_end` est
+  appele dans la boucle avec `latents` (deja dans le dict rendu par defaut) et l'app passe
+  deja un callback (`_callback_pas`) ; la recette est la copie du decodage final (`:840-854`) ;
+  pic VRAM identique au decodage final, tuilage deja gere par `_regler_tiling_vae` ; seule
+  contrainte reelle sous offload « cpu » : `CpuOffload.pre_forward` decharge le transformer
+  (13,25 Go bf16) puis le remonte au pas suivant, soit ~26,5 Go de trafic PCIe PAR apercu,
+  temps NON MESURE -- d'ou un apercu tous les N pas. (3) img2img / inpainting : NON, aucun
+  `strength` ni masque dans `__call__` et les pipelines « 2505 » du paquet `qwenimage/`
+  sont incompatibles (autre VAE, autre encodeur texte, patchify 2x2 vs `patch_size` 1) ; ce
+  qui existe est la generation conditionnee par `image=` (voie de T4.3) et, en repli
+  theorique, SDEdit via `latents=` + `sigmas=` (NON VERIFIE). Aucun fichier de code modifie
+  (role scout : `RECHERCHE.md` uniquement) ; aucune gate de test lancee.
+- T4.0 Ruling : la section est numérotee §7 et l'ancienne section « Sources » passe en §8
+  -- `PLAN_AGENT.md:162` demande « RECHERCHE.md §7 (nouveau) », et la numerotation des
+  sections intermediaires existantes (6bis, 6ter, 6quater) ne couvrait plus ce cas --
+  cout si faux : aucune reference croisee vers « §7 Sources » n'existait dans le depot.
+- T4.0 Ruling : pas de mesure du cout d'un aperçu sur GPU pendant le scout -- regle 4 de
+  `PLAN_AGENT.md` (pas de generation pendant le developpement) et le modele n'est pas charge
+  a des fins de sonde -- cout si faux : le temps reel par apercu (descente + remontee du
+  transformer) reste inconnu ; a mesurer par `torch.cuda.synchronize` a la premiere
+  implementation de T4.4, et l'espacement N pas est le levier si ca coute trop.
+
+## Phase 4 : T4.1 mode transparence RGBA (2026-12-10)
+
+- T4.1 (2026-12-10) : role I (implementation), `configuration.py` + `moteur.py` + `ui.py`.
+  Deux cles booléennes `fond_transparent` / `exporter_masque_alpha` (defaut False, validation
+  `isinstance(v, bool)` comme `seed_par_image`, donc survivent a un aller-retour config.json) ;
+  deux cases dans l'onglet Paramètres (« Image à fond transparent (préambule RGBA) »,
+  « Exporter le masque alpha (PNG noir et blanc) »), lues par `_collecter_reglages` et remises
+  par `_appliquer_reglages` ; le préambule officiel `"This is an RGBA image with transparency. "`
+  est préfixe dans `moteur.PREAMBLE_RGBA` -> `moteur._generer` (le seul point de passage des
+  trois threads de generation), donc JAMAIS ecrit dans le prompt grave en config.json ni dans
+  le JSON d'acompagnement du PNG, et sans doublon quand le style LLM « rgba (transparence) »
+  (`llm_local.py`) l'a deja ajoute ; export PNG RGBA GARANTI dans
+  `ui.Application._sauver_images` (conversion `if image.mode != "RGBA"` : le pipeline 2.1 rend
+  deja du RGBA -- VAE 4 canaux, `RECHERCHE.md` §7.1 -- mais une image repassée en RVB ailleurs
+  ne doit jamais produire un PNG sans canal alpha) ; a cote, si l'option est active, le canal
+  alpha seul via `image.getchannel("A").save(..._alpha.png)` (mode « L », verifie) -- le masque
+  n'est ni renvoye ni indexe dans l'historique ; apercu : bouton « Fond : damier / sombre /
+  clair » (`_changer_fond_apercu`) qui recomposite l'apercu courant depuis la copie
+  redimensionnee memorisee (`_derniere_apercu`, remise a None quand l'apercu est efface), fond
+  par defaut `sombre` = comportement d'origine, `ui._fond_apercu` dessinant le damier par deux
+  etires NEAREST d'un motif 2x2 (un seul etirage laisse le motif a l'echelle du pixel ; verifie
+  en sonde PIL) ; un choix inconnu retombe sur `sombre`. Aucune modification de
+  `doit_recharger` (le préambule est un reglage de prompt, pas de modele). Tests : 3 nouveaux
+  (`test_cles_t41_transparence`, `test_fond_transparent_prefixe_le_preamble_rgba`,
+  `test_sauver_images_ecrit_toujours_du_rgba_et_le_masque_alpha`,
+  `test_fond_apercu_damier_sombre_clair`) ; gate : `py_compile` OK, `pytest -q` -> 165 passed.
+- T4.1 Ruling : le préambule est implemente mais son effet sur l'alpha reste **NON VERIFIE** --
+  le scout T4.0 (`RECHERCHE.md` §7.1 point 1) a mesure que la variation d'alpha est structurelle
+  et qu'aucun des 52 fichiers a alpha faible ne mentionnait « rgba » dans son prompt ; une vraie
+  generation avec/sans serait nécessaire pour trancher, exclue par la regle 4 de `PLAN_AGENT.md`
+  (pas de generation pendant le developpement) -- statut consigne dans le commentaire de
+  `moteur.PREAMBLE_RGBA` -- cout si faux : la case peut ne rien changer au detourage reel, et
+  l'utilisateur n'aura aucun indice tant qu'une generation n'a pas eu lieu.
+- T4.1 Ruling : pas de preset « Transparence RGBA » -- le commentaire de `PRESETS_DEFAUT`
+  (`configuration.py:240-241`) l'annoncait, mais un preset ne porte que les 9 cles de
+  `_CLES_PRESET` (resolution, steps, cfg, scheduler, shift, vae, offload, suffixe, negatif) et
+  `fond_transparent` n'en fait pas partie : l'ajouter imposerait d'elargir le contrat des presets
+  pour un seul usage -- cout si faux : le commentaire annonce une fonctionnalite absente, a
+  supprimer ou a honorer des qu'un preset aura besoin de cles hors `_CLES_PRESET`.

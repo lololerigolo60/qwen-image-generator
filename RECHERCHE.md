@@ -1,0 +1,559 @@
+# RECHERCHE — Qwen-Image 2.1 (inférence locale Python, sans ComfyUI)
+
+> Date de la recherche : 06/12/2026. Toutes les infos ci-dessous ont été lues sur les sources listées
+> (API Hugging Face, fichier de config du dépôt, README du dépôt, code et docs diffusers, API PyPI).
+> Le matériel a été détecté localement par `nvidia-smi` (pas une supposition).
+
+## 0. Matériel réel détecté sur cette machine
+
+| Élément | Valeur mesurée |
+|---|---|
+| GPU | NVIDIA GeForce RTX 5090 |
+| VRAM | 32607 MiB (~32 Go) |
+| Pilote | 621.24 (donc CUDA driver très récent) |
+| RAM système | 64 Go (indiqué par l'utilisateur — **non vérifié** par mesure, voir §6) |
+| Python présent | 3.11.9 (`C:\Users\Utilisateur\AppData\Local\Programs\Python\Python311`) |
+
+**Conséquence importante** : la RTX 5090 est un compute capability **sm_120 (Blackwell)**. Elle exige une
+roue PyTorch compilée pour `sm_120`, c'est-à-dire les builds **CUDA 12.8+ / cu128 ou cu129**. Une wheel
+torch « cu126 » classique ne la supporte pas. C'est un point bloquant à traiter dans `lancer.bat`.
+
+## 1. Dépôt officiel du modèle et méthode d'inférence
+
+- **Dépôt officiel : [`Qwen/Qwen-Image-2.1`](https://huggingface.co/Qwen/Qwen-Image-2.1)**
+  - `modelId` : `Qwen/Qwen-Image-2.1`
+  - Tag `diffusers:QwenImage21Pipeline`
+  - Parameters BF16 : `7 115 124 736` (~7,1 Md → « 7B » comme annoncé par Qwen)
+  - `pipeline_tag` : `text-to-image`, tags `rgba`, `image-editing`, `image-generation`
+  - `lastModified` : 2026-09-30T02:14:09Z, ~293 364 téléchargements, 3 731 likes
+  - License : `qwen-research` (Qwen Research License Agreement) — **attention, non commerciale stricte**
+- **Méthode recommandée : `diffusers`**, classe `QwenImage21Pipeline`.
+- Dépôt GitHub officiel : `https://github.com/QwenLM/Qwen-Image-2.1` (référencé depuis le README HF).
+  Blog : `https://qwen.ai/blog?id=qwen-image-2.1`. Demo Space : `Qwen/Qwen-Image-2.1`.
+
+### Arborescence du dépôt (liste de fichiers de l'API HF)
+
+| Dossier | Contenu | Poids |
+|---|---|---|
+| `transformer/` | `QwenImage21Transformer2DModel` (2 shards) | 14 230 284 408 o ≈ **13,3 Go** |
+| `text_encoder/` | `Qwen3VLForConditionalGeneration`, 4 shards | 17 516 282 488 o ≈ **16,3 Go** |
+| `vae/` | `AutoencoderKLQwenImage21` (1 fichier) | 1 350 989 512 o ≈ **1,26 Go** |
+| `processor/` | tokenizer Qwen3-VL + `chat_template.jinja` | ~19 Mo |
+| `scheduler/` | `FlowMatchEulerDiscreteScheduler` | config |
+| **Total** | | **≈ 31 Go** de poids |
+
+Le texte encoder (Qwen3-VL 8B) est donc **plus gros que le transformer** : c'est le composant qui pèse le
+plus en VRAM, ce qui motive l'offload (voir §3).
+
+## 2. Dépendances exactes
+
+### Ce que dit le README officiel du dépôt
+
+```bash
+pip install torch>=2.4.0
+pip install transformers>=5.17
+pip install git+https://github.com/huggingface/diffusers
+pip install accelerate pillow
+```
+
+### Versions réellement vérifiées
+
+| Paquet | Version vérifiée | Note |
+|---|---|---|
+| `diffusers` | **≥ 0.41.0** requis | **VÉRIFIÉ par le scout (06/12)** : tag GitHub `v0.40.0` → 404 sur `pipelines/qwenimage21/__init__.py`, tag `v0.41.0` → `QwenImage21Pipeline` présent ; présent aussi en v0.42.0, v0.42.1, v0.43.0. Épingler `diffusers>=0.41.0,<0.44` (dernière 0.43.0). Le `_diffusers_version: 0.37.0.dev0` des configs du modèle **ne suffit pas** — il faut la version PyPI qui contient le code. |
+| `transformers` | **5.26.0** (dernière) | **VÉRIFIÉ par le scout (06/12)** : le dossier `src/transformers/models/qwen3_vl/` (avec `Qwen3VLForConditionalGeneration` et `Qwen3VLProcessor`) existe dès le tag `v5.5.4` et jusqu'à `v5.26.0` (vérifié sur les tags v5.5.4→v5.17.0, v5.26.0). La borne SÛRE est donc **`transformers>=5.17`** (borne README, validée), dernière publiée 5.26.0. `text_encoder/config.json` → `transformers_version: 4.57.1` = version au moment de l'empaquetage (format de config rétro-compatible) : incohérence **explicite**, sans risque. |
+| `torch` | **2.9.1+cu128** (wheels index officiel) | **VÉRIFIÉ par le scout (06/12)** : l'index `https://download.pytorch.org/whl/cu128/torch/` publie `torch-2.9.1+cu128-cp312-cp312-win_amd64.whl` (HTTP 200 HEAD) ; cu129 existe aussi (`torch-2.9.0+cu129`, HTTP 200). La dernière version PyPI standard (2.15.0) n'est PAS servie par cet index Windows cp312 → utiliser la commande du §6bis n°3. `requires_python >=3.11` (2.15.0) / `>=3.10` (2.9.x, PyPI). |
+| `accelerate` | **1.16.0** | Pour `enable_model_cpu_offload()`. |
+| `safetensors` | 0.8.0 | |
+| `customtkinter` | **6.0.0** | Interface. |
+| `pillow` | 13.0.0 | Nécessaire ? `requires_python >=3.11` OK avec 3.11.9. |
+| `numpy` | **2.4.0** pour Python 3.11, ou 2.5.5 pour 3.12 | **VÉRIFIÉ par le scout (06/12, PyPI `requires_python`)** : numpy 2.5.5 → `>=3.12`, numpy 2.4.0 → `>=3.11`, numpy 2.2.6 → `>=3.10`. Torch 2.9.x (cu128) a `requires_python >=3.10`. **Décision** : créer le venv avec **Python ≥ 3.12** (Python 3.12.x à installer) et laisser numpy libre (≥2.4) ; si on reste sur le Python 3.11.9 local, épingler `numpy>=2.2,<2.5`. → §6bis n°4. |
+
+### Chemin d'import exact du pipeline
+
+```python
+from diffusers import QwenImage21Pipeline
+```
+Le module existe bien dans `src/diffusers/pipelines/qwenimage21/` depuis 0.41.0.
+
+## 3. Besoins VRAM et options d'allègement
+
+### Estimation de la VRAM (calcul depuis les poids BF16, pas une mesure)
+
+- Poids transformer BF16 : ~13,3 Go
+- Poids text encoder Qwen3-VL BF16 : ~16,3 Go
+- VAE BF16 : ~1,3 Go
+- **Somme des poids seuls ≈ 30,9 Go** → **ne tient pas dans les 32 Go de VRAM** en tout chargeant d'un coup,
+  surtout avec les activations d'une génération 2048×2048.
+
+**Conclusion : il faut une stratégie d'offload.** Trois options, par ordre de sécurité croissante :
+
+| Option | API | Verdict pour 32 Go |
+|---|---|---|
+| **Tout en VRAM** | `pipe.to("cuda")` | ❌ Trop juste. Marche seulement en fp8 + petit `true_cfg_scale=1` + petite résolution. À éviter par défaut. |
+| **Offload par défaut** | `pipe.enable_model_cpu_offload()` | ✅ **Recommandé.** C'est l'option documentée dans la section « Memory Optimization » du README officiel. Garde seulement le composant actif en VRAM, déplace le reste en RAM (64 Go disponibles → largement suffisant). Coût : latence de transfert à chaque changement de composant. |
+| **Sequential offload** | `pipe.enable_sequential_cpu_offload()` | ✅ Filet de sécurité si OOM, plus lent. |
+
+Compléments disponibles dans le code vérifié :
+- **VAE tiling** : `AutoencoderKLQwenImage21` expose bien `enable_tiling()` (vérifié dans
+  `autoencoder_kl_qwenimage21.py`). Le décodage du VAE est le pic mémoire le plus brutal en haute
+  résolution → l'activer pour les grosses résolutions. (Pas de `enable_slicing()` trouvé sur cette classe —
+  **non vérifié**, ne pas l'invoquer.)
+- **Prefix KV cache** : activé par défaut (`use_kv_cache=True`, signature du `__call__` vérifiée).
+  Le passer à `False` libère un peu de VRAM au prix de la vitesse.
+- **Quantification fp8** : le dépôt officiel ne publie **pas** de shards fp8 (tous les poids listés sont
+  BF16). `torch.float8_e4m3fn` est utilisable en dynamique via `BitsAndBytes`/`float8` mais **non documenté
+  par Qwen pour ce modèle** → **non retenu**, noté comme non vérifié.
+- **`torch.compile` + flex attention** : `QwenImage21FlexAttnProcessor` existe
+  (`diffusers.models.transformers.transformer_qwenimage21`). Plus rapide **une fois compilé**, mais la
+  compilation est lente et fragile sur Windows. **Optionnel, désactivé par défaut**, activable par un
+  bouton « Mode rapide (expérimental) » — jamais au premier lancement.
+
+## 4. Paramètres clés de génération
+
+Signature complète de `QwenImage21Pipeline.__call__` (lue dans le code v0.41.0) :
+
+| Paramètre | Défaut vérifié | Usage dans l'app |
+|---|---|---|
+| `prompt` | `None` | zone de prompt principale |
+| `negative_prompt` | `None` | **supporté**, mais ignoré si `true_cfg_scale <= 1` |
+| `true_cfg_scale` | **1.0** | CFG. `>1` + negative prompt ⇒ guide CFG, **double le coût par step** |
+| `num_inference_steps` | **40** | défaut recommandé par Qwen |
+| `sigmas` | `None` | grille sigma personnalisée ; **si fourni, remplace `num_inference_steps`** |
+| `height`, `width` | `None` | voir résolutions §4.2 |
+| `num_images_per_prompt` | 1 | « nombre d'images » |
+| `generator` | `None` | `torch.Generator("cuda").manual_seed(seed)` |
+| `output_type` | `"pil"` | garder `"pil"` |
+| `image` | `None` | image conditionnelle (édition) — hors périmètre minimal, mais dispo |
+| `callback_on_step_end` | `None` | **sert à la barre de progression par step** (args : step index, step max, tensor dict) |
+| `use_kv_cache` | `True` | voir §3 |
+| `output_resolution` | 1024 | présent dans la signature mais **rôle exact non documenté** → ne pas l'exposer |
+
+### 4.1 Scheduler
+
+`scheduler/scheduler_config.json` :
+```json
+{
+  "_class_name": "FlowMatchEulerDiscreteScheduler",
+  "num_train_timesteps": 1000,
+  "base_shift": 0.5, "max_shift": 0.9,
+  "shift": 1.0, "shift_terminal": 0.02,
+  "use_dynamic_shifting": true,
+  "time_shift_type": "exponential",
+  "base_image_seq_len": 256, "max_image_seq_len": 8192
+}
+```
+→ **Flow matching, pas de CFG classique à expose**. Le scheduler se charge tout seul depuis le dépôt ;
+l'app n'a rien à configurer. `base_image_seq_len=256` / `max_image_seq_len=8192` indiquent que la
+résolution a un plafond pratique (voir §4.2).
+
+### 4.2 Résolutions officielles supportées
+
+Listées telles quelles dans le README officiel (« Supported Aspect Ratios ») :
+
+```python
+{
+  "1:1":  (2048, 2048),
+  "4:3":  (2400, 1792),
+  "3:4":  (1792, 2400),
+  "3:2":  (2528, 1696),
+  "2:3":  (1696, 2528),
+  "16:9": (2752, 1536),
+  "9:16": (1536, 2752),
+}
+```
+L'exemple du README utilise `width=2048, height=2048`. Le VAE a `scale_factor_spatial: 16` → les
+dimensions doivent être des multiples de 16 (toutes les valeurs ci-dessus le sont).
+**Aucune documentation d'une résolution « minimale » officielle** → non vérifié.
+
+### 4.3 Prompt négatif
+
+Supporté **uniquement** avec `true_cfg_scale > 1`. Défaut Qwen = pas de guidance. L'UI doit donc
+exposer un vrai curseur « CFG / guidance » et n'envoyer le negative prompt que si CFG > 1, sinon
+l'utilisateur croit qu'il est pris en compte alors qu'il est ignoré.
+
+### 4.4 Seed
+
+`generator=torch.Generator("cuda").manual_seed(seed)`. Le `device` du generator **doit correspondre** à
+celui sur lequel tournent les latents : avec `enable_model_cpu_offload()`, les latents sont créés sur le
+device du transformer. À cause du décalage possible, le code doit créer le generator sur `pipe.device`
+(résolu après chargement) et ne jamais coder `"cuda"` en dur.
+
+### 4.5 RGBA
+
+Le modèle génère nativement des images transparentes via un format de prompt recommandé (préambule
+`"This is an RGBA image with transparency. ..."`) — cf. README officiel. Sauvegarder en PNG (et non JPEG)
+pour conserver le canal alpha.
+
+## 5. Ce qui a été vérifié *dans le code* (pas dans la doc)
+
+Fichiers lus depuis `raw.githubusercontent.com/huggingface/diffusers/v0.41.0/` :
+
+| Fichier | Constat |
+|---|---|
+| `pipelines/qwenimage21/__init__.py` | contient bien `QwenImage21Pipeline`, `QwenImage21Transformer2DModel` |
+| `pipelines/qwenimage21/pipeline_qwenimage21.py` | signature `__call__` citée au §4 ; `callback_on_step_end` présent |
+| `models/transformers/transformer_qwenimage21.py` | `QwenImage21FlexAttnProcessor` présent |
+| `models/autoencoders/autoencoder_kl_qwenimage21.py` | `enable_tiling()` présent ; `enable_slicing()` **absent** |
+
+## 6. Risques et points non résolus (à ne pas masquer)
+
+1. **Python 3.11.9 local vs numpy 2.5.5 (>=3.12)** — le Python système ne pourra pas installer la chaîne
+   récente. `lancer.bat` doit **créer un venv avec Python ≥ 3.12**, ou épingler numpy < 2.5. Non testé
+   ici : aucune installation a été effectuée pendant cette phase de recherche.
+2. **Build torch pour sm_120** — une wheel torch cu126 échouera sur RTX 5090. Le `lancer.bat` doit
+   utiliser l'index `--index-url https://download.pytorch.org/whl/cu128` (ou cu129). La version exacte
+   compatible 5090 **n'a pas été vérifiée par installation** pendant la recherche.
+3. **`transformers>=5.17` vs `transformers_version: 4.57.1`** dans les configs du dépôt — incohérence
+   non expliquée. Le README officiel fait foi ; à confirmer au premier vrai chargement.
+4. **Aucune génération réelle n'a été exécutée pendant la recherche** (pas de téléchargement de 31 Go
+   fait à ce stade). Les temps par step, la VRAM réelle au pic et le comportement de l'offload restent
+   **des estimations**, à confirmer par un premier run.
+5. **Licence `qwen-research`** : pas une licence commerciale. À signaler à l'utilisateur.
+6. **`output_resolution=1024`** dans la signature : rôle non documenté, non exposé dans l'UI.
+7. **RAM 64 Go** non mesurée ; elle est néanmoins le prérequis de l'offload CPU et semble suffisante
+   (poids ~31 Go + OS).
+
+## 6bis — Risques levés par le scout (06/12/2026)
+
+Vérifications effectuées **via API uniquement** (GitHub tags/contents/raw, PyPI JSON,
+download.pytorch.org). Aucune installation n'a été faite ; la validation finale reste au premier run.
+
+1. **diffusers ≥ 0.41.0 — VÉRIFIÉ.** `src/diffusers/pipelines/qwenimage21/__init__.py` renvoie 404 sur le
+   tag `v0.40.0` et contient bien `QwenImage21Pipeline` sur `v0.41.0` (ainsi que v0.42.0, v0.42.1,
+   v0.43.0). Hypothèse « 0.41.0 » confirmée. Source :
+   `https://raw.githubusercontent.com/huggingface/diffusers/v0.41.0/src/diffusers/pipelines/qwenimage21/__init__.py`
+   (404 sur `.../v0.40.0/...`). → **risque n°1 du §2 levé**.
+2. **transformers pour qwen3_vl — VÉRIFIÉ.** Le dossier `src/transformers/models/qwen3_vl/` (avec
+   `modeling_qwen3_vl.py` définissant `Qwen3VLForConditionalGeneration` et `processing_qwen3_vl.py`
+   définissant `Qwen3VLProcessor`) existe dès le tag **v5.5.4** et jusqu'à **v5.26.0** (vérifié sur
+   v5.5.4, v5.6.0, v5.7.0, v5.8.0, v5.9.0, v5.10.0, v5.11.0, v5.12.0, v5.17.0, v5.26.0 via l'API
+   `contents`). La borne du README (`>=5.17`) est donc amplement couverte. Source :
+   `https://api.github.com/repos/huggingface/transformers/contents/src/transformers/models/qwen3_vl?ref=v5.17.0`
+   → **risque n°3 du §6 levé** (la valeur `4.57.1` du config = version d'empaquetage du poids, sans impact).
+   **Version minimale SÛRE pour requirements.txt : `transformers>=5.17`** (dernière 5.26.0).
+3. **Torch sm_120 Windows — VÉRIFIÉ (existence de la wheel, pas l'installation).** L'index
+   `https://download.pytorch.org/whl/` expose les sous-indexes `cu126`, `cu128`, `cu129`, `cu130` (et
+   `cu132`, `cu134`, `cu117-pypi-cudnn`, `nightly`, …). Pour **cp312 / win_amd64** :
+   - `cu128` → `torch-2.9.1+cu128-cp312-cp312-win_amd64.whl` (**HTTP 200 HEAD**) ← recommandé
+   - `cu129` → `torch-2.9.0+cu129-cp312-cp312-win_amd64.whl` (HTTP 200 HEAD)
+   - `cu126` et `cu130` publient aussi du cp312-win jusqu'à 2.9.1.
+   **Commande exacte (à mettre dans `lancer.bat`) :**
+   ```
+   python -m pip install torch==2.9.1+cu128 --index-url https://download.pytorch.org/whl/cu128
+   ```
+   ⚠️ Cette wheel est **cp312** : elle exige un venv **Python 3.12** (voir point 4). `torchvision`
+   **n'est pas nécessaire** pour diffusers+transformers seuls → à ne pas installer (aucun import
+   torchvision dans le pipeline QwenImage21).
+   → **risque n°2 du §6 levé** (commande exacte fournie).
+4. **Python / numpy — VÉRIFIÉ (bornes PyPI `requires_python`).** numpy 2.5.5 → `>=3.12`,
+   numpy 2.4.0 → `>=3.11`, numpy 2.2.6 → `>=3.10` ; torch 2.9.x → `>=3.10`, torch 2.15.0 → `>=3.11`.
+   **Décision recommandée** : installer **Python 3.12.x** et créer le venv dessus (la wheel torch
+   cp312+cu128 et numpy 2.5.5 en bénéficient tous deux). Si on veut rester sur le Python 3.11.9 local,
+   il faut **à la fois** épingler `numpy>=2.2,<2.5` **et** un torch cu128 ayant une wheel cp311 —
+   l'index cu128 ne listant que du cp312 → on est donc **bloqué sur Python 3.12** par la wheel torch.
+   → **risque n°1 du §6 levé** (Python ≥ 3.12 imposé au venv).
+5. **Dépôt GitHub officiel QwenLM — VÉRIFIÉ.** `https://github.com/QwenLM/Qwen-Image-2.1` **existe**
+   (API : `description="Qwen's most powerful open-source image generation model"`, `updated_at`
+   2026-12-06). Son `README.md` documente une section **« Memory Optimization »** qui recommande
+   `pipe.enable_model_cpu_offload()` « for GPUs with limited memory ». **Aucune valeur de VRAM
+   minimale chiffrée** n'est donnée (pas de « X Go minimum ») → recommandation qualitative levée,
+   chiffre exact **VÉRIFIÉ INTROUVABLE** dans ce README.
+
+### Versions finales recommandées pour `requirements.txt` (avec venv Python 3.12.x)
+
+```
+torch==2.9.1+cu128          # instauré via --index-url https://download.pytorch.org/whl/cu128
+transformers>=5.17,<5.27    # qwen3_vl vérifié dès 5.5.4
+diffusers>=0.41.0,<0.44     # QwenImage21Pipeline vérifiée dès 0.41.0
+accelerate>=1.0
+safetensors
+numpy>=2.4
+pillow
+customtkinter>=6.0.0
+```
+
+### Ce qui reste **VÉRIFIÉ INTROUVABLE**
+
+- **VRAM minimale chiffrée** pour Qwen-Image-2.1 (le README QwenLM donne une recommandation
+  qualitative d'offload, pas un chiffre).
+- **Résolution minimale officielle** de génération (le README n'en cite aucune ; §4.2).
+- **Rôle exact de `output_resolution=1024`** dans la signature du pipeline (non documenté, §6.6).
+- **Temps par step / VRAM au pic réels** (aucun run effectué, §6.4).
+- **RAM système réelle** (indication utilisateur non mesurée, §6.7).
+
+## 6ter — Scouts T0.2 / T0.7 (07/12/2026, verifie sur diffusers 0.43.0 installe)
+
+### Scout T0.2 — cause de `pipe.vae is None` et garde-fou (D4)
+
+Verifie en lisant la source de diffusers 0.43.0 installee (pas la doc) :
+
+1. `from_pretrained` charge bien le sous-dossier `vae/` selon `model_index.json`
+   (`pipeline_utils.py:994-1049`). Le `model_index.json` du depot liste
+   `"vae": ["diffusers", "AutoencoderKLQwenImage21"]` (composant **requis**, present).
+2. Pour ce pipeline, `vae` est un parametre `__init__` **sans defaut** et
+   `_optional_components` est vide : un vae manquant leversait une `ValueError`,
+   jamais un `None` silencieux.
+3. `pipe.vae = vae` apres construction est bien reenregistre : la decouverte des
+   modules par l'offload se fait a l'activation (`pipeline_utils.py:1214`) et
+   `DiffusionPipeline` n'est pas un `nn.Module`. L'ordre « poser le VAE puis
+   activer l'offload » est donc correct.
+4. `AutoencoderKLQwenImage21` existe (importable depuis `diffusers`).
+5. Le dernier traceback de `erreurs.log` etait bien
+   `AttributeError: 'NoneType' object has no attribute 'dtype'`
+   (`pipeline_qwenimage21.py:841`).
+
+**Conclusion (VERIFIE)** : le defaut n'etait pas le chargement du sous-dossier
+mais l'absence de garde-fou post-chargement. Correctif applique en T0.3
+(`moteur.py` : si `pipe.vae` est None apres `from_pretrained`, rechargement
+explicite `subfolder="vae"` ; `ModeleAbsentError` explicite si `vae/` absent).
+
+### Scout T0.7 — scipy, torchsde et dependencies optionnelles (D8)
+
+Verifie sur diffusers 0.43.0 installe :
+
+1. `scipy` est **optionnel mais garde** dans `FlowMatchEulerDiscreteScheduler`
+   (import garde `:28-29` ; `ImportError` seulement si
+   `use_beta_sigmas and not is_scipy_available()`, `:109-110`).
+2. Le `scheduler_config.json` du projet a `use_beta_sigmas:false`, MAIS
+   `moteur.py::_construire_scheduler` construit le scheduler « beta » avec
+   `use_beta_sigmas=True` : **scipy est reellement requis** pour ce mode.
+3. `torchsde` est garde et **absent** de l'environnement : sans effet ici
+   (les schedulers SDE ne sont pas utilises par ce projet).
+
+**Conclusion (VERIFIE)** : `scipy==1.18.1` (version installee) epingle dans
+`requirements.txt` (fait en T0.7) ; le fichier parasite `requirements.txt)`
+(litteralement « scipy ») est supprime. Aucune autre dependency optionnelle
+ne bloque.
+
+## 6quater — Scouts T3.1 / T3.2 (08/12/2026, API LLM locale et prompts reutilisables)
+
+### Scout T3.1 — API HTTP locales pour le prompteur
+
+1. **Ollama `/api/tags` — VERIFIÉ (live)** : sonde sur cette machine
+   (`http://localhost:11434`) renvoie `{"models":[{"name":...}]}` ; 18 modeles
+   installes (qwen3.5:9b, gemma4:12b, orcarouter/Qwen4-35B-A3B-abliterated:latest,
+   surreal_photo_comfy:latest, prompt_surreal:latest, promptchar:latest, ...).
+   Deux clients de l'ecosystemep utilisent deja cet endpoint : `scifi_prompt_ollama`
+   (urllib, timeout 2 s) et `qwen_gui.py` (requests, timeout 5 s).
+2. **Ollama `/api/chat` — VERIFIÉ (code + endpoint)** : corps
+   `{"model","messages":[{"role":"system"/"user","content"}],"stream":false}`,
+   reponse lue dans `data["message"]["content"]` (client fonctionnel
+   `sketch_forge/ollama_client.py`). La sonde live a renvoye une erreur JSON
+   structuree ("model not found"), prouvant l'endpoint vivant ; caveat : le
+   DEFAULT_OLLAMA_MODEL de `qwen_gui.py` (`...Uncensored:latest`) n'est plus
+   installe sous ce nom exact (`:q5_K_M`). Decision : la liste des modeles vient
+   toujours de `/api/tags`, jamais d'un nom codé en dur.
+3. **LM Studio `/v1/models` + `/v1/chat/completions` — NON VERIFIE localement** :
+   port 1234 absent sur cette machine (connexion refusee). Format OpenAI-compatible
+   documente mais non verifie ici ; l'implementation doit tolerer son absence
+   (Ollama d'abord, repli LM Studio, erreur claire si aucun serveur).
+4. **Prompts systeme reutilisables — VERIFIES (localises)** : l'onglet « Prompteur
+   IA » de `qwen_gui.py` charge 12 prompts systeme via `STYLE_NODE_IDS = [488, 476,
+   471, 477, 489, 478, 484, 485, 473, 481, 472, 480]`, textes complets mirrores
+   dans `Qwen_image_2.1_00205_API.json` (7 818 a 8 458 caracteres, anglais,
+   structure ROLE / INTERNAL PROCESS / OUTPUT FORMAT). Regle de sortie du noeud 492 :
+   « give only the prompt, no categories, no titles ». Decision : styles adaptes
+   (condenses) dans `llm_local.py`, pas copies integrales -- les modeles locaux
+   petits ont une fenetre de contexte modeste et la reponse doit rester courte.
+
+### Scout T3.2 — traduction FR->EN et prompt negatif
+
+1. **Bilinguisme — NON VERIFIE** : RECHERCHE.md ne dit mot du bilinguisme de
+   Qwen-Image 2.1 (aucune occurrence « bilingue », « anglais », « traduction »,
+   « english »). Decision : la traduction FR->EN est une option explicite
+   (case a cocher, desactivee par defaut), jamais le comportement par defaut.
+2. **Prompt negatif — VERIFIE** : RECHERCHE.md §4.3 (le negatif n'est actif que
+   si `true_cfg_scale > 1`) ; l'intitule de l'UI le rappelait deja (« actif
+   uniquement si CFG > 1 »). Une suggestion negative par le LLM remplit
+   `texte_negatif` sans toucher au moteur.
+
+## 7. Scout T4.0 (10/12/2026) : RGBA, aperçu intermédiaire, img2img / inpainting
+
+Périmètre : les points 1, 4 et 5 de T4.0 (`PLAN_AGENT.md:164-168`). Les points 2 et 3
+(LoRA, édition) ne sont pas sondés : le travail LoRA déjà présent y répond.
+
+Méthode : lecture du code **installé** (`.venv/Lib/site-packages`, diffusers 0.43.0) et des
+configs du modèle local (`modeles/*/config.json`), plus une mesure en lecture seule sur les
+PNG déjà produits. Aucune génération, aucun téléchargement (règle 4 de `PLAN_AGENT.md`).
+Chemin abrégé : `pipeline_qwenimage21.py` =
+`.venv/Lib/site-packages/diffusers/pipelines/qwenimage21/pipeline_qwenimage21.py`.
+
+### 7.1 Point 1 : mode RGBA : existe dans le code installé : OUI
+
+**La sortie PIL est déjà RGBA, sans aucune option à activer.**
+
+1. **Le canal alpha est structurel, pas optionnel (VÉRIFIÉ)** : `modeles/vae/config.json`
+   porte `in_channels: 4`, `out_channels: 4`, `z_dim: 64`, `scale_factor_spatial: 16`.
+   Dans `autoencoder_kl_qwenimage21.py`, l'encodeur entre en `in_channels` (`:567`) et sort
+   en `z_dim` (`:602`), le décodeur entre en `z_dim` (`:846`) : la chaîne est
+   4 canaux (RVB + alpha) -> 64 -> 4 canaux. Le 4e canal fait partie du checkpoint.
+2. **La chaîne de traitement ne convertit jamais en RVB (VÉRIFIÉ)** : le pipeline construit
+   son `VaeImageProcessor` sans `do_convert_rgb` (`pipeline_qwenimage21.py:209-211`) et ce
+   réglage vaut `False` par défaut (`diffusers/image_processor.py:108-119`) ; le prétraitement
+   ne force le RVB que si `do_convert_rgb` (`:691-696`). Côté sortie, `numpy_to_pil`
+   (`:129-150`) fait `Image.fromarray` sur un tableau (H, L, 4) uint8, ce qui donne le mode
+   « RGBA ». Les images d'entrée sont de plus converties en RGBA avant encodage
+   (`pipeline_qwenimage21.py:662-663`).
+3. **Les RGBA d'entrée sont composés sur blanc pour l'encodeur visuel (VÉRIFIÉ)** :
+   `pipeline_qwenimage21.py:272-277`, commentaire du checkpoint à l'appui : « The checkpoint
+   was trained with the alpha composited over white for the vision encoder. Only this copy is
+   flattened; the VAE still reads all four channels. » Autrement dit le préambule de prompt
+   ne déclenche rien côté code : il n'y a pas d'interrupteur RGBA dans le pipeline 2.1.
+4. **Mesure en lecture seule sur les PNG deja produits (VÉRIFIÉ, 10/12/2026)** : 194 PNG sous
+   `sortie_images/` et `previews/`, dont **189 en mode RGBA** (1 RVB dans `sortie_images/`,
+   4 dans `previews/`, ce sont des aperçus/vignettes repassés en RVB). Dans ces 189 :
+   alpha minimal global **9**, 55 fichiers avec un alpha minimal < 200, **aucun pixel à
+   alpha 0**. Donc le 4e canal porte deja de la structure, mais aucun fond parfaitement
+   transparent n'a encore été produit.
+5. **Le préambule de prompt n'est pas ce qui déclenche l'alpha (VÉRIFIÉ)** : sur les 52
+   fichiers ayant un alpha minimal < 200 pour lesquels un sidecar JSON existe, **aucun** ne
+   mentionne « rgba » dans son prompt. La variation d'alpha est donc structurelle (propre au
+   checkpoint), pas commandée par le texte. Le préambule officiel reste porté par
+   `llm_local.py:76-81` (style « rgba (transparence) »), mais son effet sur le canal alpha est
+   **NON VÉRIFIÉ** : l'établir exige une vraie génération avec et sans préambule (étape
+   « manuel » de §6). C'est le seul point de T4.1 qui reste ouvert.
+6. **Fuite d'alpha repérée au passage (VÉRIFIÉ)** : `historique.py:265-280` enregistre la
+   vignette d'historique en JPEG après `convert("RGB")`, l'alpha n'y survit pas (le PNG
+   complet, lui, est intact ; `ui._sauver_images` écrit du PNG avec `PngInfo`).
+
+**Exemple minimal** : aucun code à ajouter. `pipe(..., output_type="pil")` puis
+`images[0].save("x.png")` produit déjà un RGBA. Contrôle : `assert im.mode == "RGBA"`.
+
+### 7.2 Point 4 : décoder les latents dans `callback_on_step_end` : OUI, faisable
+
+**L'API existe ; la contrainte est le coût PCIe par aperçu sous offload, pas la VRAM.**
+
+1. **Le callback est appelé dans la boucle (VÉRIFIÉ)** : `_callback_tensor_inputs =
+   ["latents", "prompt_embeds"]` (`:184`), la boucle reconstruit `callback_kwargs` depuis
+   `locals()` puis rend la main au callback et relit `latents` / `prompt_embeds` dans le dict
+   renvoyé (`:822-828`) ; `check_inputs` restreint la liste aux deux noms (`:395-413`). Le
+   défaut de `callback_on_step_end_tensor_inputs` est déjà `["latents"]` (`:511-535`) : rien
+   à changer côté kwargs d'appel. L'app passe déjà un callback (`moteur.py:1534` et `:1557`,
+   construit par `_callback_pas`, `moteur.py:1576-1603`) qui reçoit `pipe` et rend `{}` :
+   l'aperçu s'ajoute là, pas dans l'interface.
+2. **Recette exacte à répliquer (VÉRIFIÉ)** : le décodage final est `:840-854`. Un aperçu
+   intermédiaire doit faire la même chose sur les latents courants, en lecture seule (rendre
+   `{}` ne modifie pas le débruitage).
+3. **Forme des latents (VÉRIFIÉ)** : en boucle, `latents` est `(B, h'*w', 64)` ;
+   `_pack_latents` est un aplatissement spatial sans patchify, « 2.1 consumes latents
+   unpatched » (`:415-418`), avec `h' = 2*(hauteur//32)` et `w' = 2*(largeur//32)`
+   (`:452-456`, `:420-426`). `_unpack_latents` refait lui-même cet arrondi : il suffit de
+   passer en closure la hauteur et la largeur demandées, qui ne sont pas transmises au
+   callback. Le décodage attend un tenseur 5D avec une dimension temporelle de 1 (VAE causal
+   3D), d'où le `[:, :, 0]` final (`:852`).
+4. **VRAM (VÉRIFIÉ pour le cadre, ESTIMÉ pour les chiffres)** : le pic d'un décodage
+   intermédiaire est celui du décodage final, même forme de latents : si le décodage final
+   tient, l'aperçu tient. Le réglage existant s'applique déjà tel quel au décodage
+   intermédiaire, `_regler_tiling_vae` (`moteur.py:1422-1447`) étant appelé avant chaque appel
+   pipeline : tuiles forcées 512/pas 256 au-dessus de `SEUIL_HAUTE_RES_PX` (2 000 000 px),
+   sinon décodage entier. Rappel des mesures déjà consignées au `CHANGELOG.md` (10/12) :
+   décodage entier en 2048x2048, `F.normalize` en fp32, « Tried to allocate 4.50 GiB » sur
+   25,6 Go déjà alloués. Sous 2 Mpx le décodage entier tient sur 32 Go (c'est le cas par
+   défaut aujourd'hui).
+5. **Offload « cpu » : le vrai coût (VÉRIFIÉ pour le mécanisme, NON VÉRIFIÉ pour le temps)** :
+   `model_cpu_offload_seq = "text_encoder->transformer->vae"` (`:183`) ;
+   `enable_model_cpu_offload` pose un hook par composant le long de cette séquence
+   (`diffusers/pipelines/pipeline_utils.py:1218-1235`). `CpuOffload.pre_forward`
+   (`accelerate/hooks.py:745-760`) décharge le module **précédent** de la séquence, puis
+   `clear_device_cache()` (`:752-753`), puis remonte le module courant s'il n'y est pas déjà.
+   Appeler `vae.decode` en pleine boucle déclenche donc la descente du transformer
+   (13,25 Go en bf16 : 9 968 332 504 + 4 261 951 904 octets sur disque) suivie de sa remontée
+   au pas suivant : **environ 26,5 Go de trafic PCIe par aperçu**, plus la purge du cache CUDA.
+   Le VAE, lui, ne redescend pas : `moteur.py:1277-1282` le pose déjà sur `cuda` après
+   l'offload et aucun hook ne le décharge (le VAE est en fin de séquence, rien ne lui est
+   postérieur). En offload « séquentiel » le même va-et-vient existe, au niveau des couches.
+   **Non mesuré** : le volume est certain, le temps dépend du lien PCIe et de
+   `clear_device_cache()` ; à mesurer à la première implémentation (`torch.cuda.synchronize`
+   autour du décodage d'aperçu).
+6. **Aucune option « garder un modèle sur le GPU » en 0.43.0 (VÉRIFIÉ)** :
+   `enable_model_cpu_offload(gpu_id=None, device=None)` (`pipeline_utils.py:1152`) n'a pas
+   d'argument supplémentaire. Le seul levier est `_exclude_from_cpu_offload` (`:220`, consulté
+   `:1244`), mais il ne s'applique qu'aux composants **hors** `model_cpu_offload_seq` :
+   l'éviter pour le VAE imposerait de retirer « vae » de la séquence, ce que l'app n'a pas
+   besoin de faire (le VAE y est déjà).
+7. **Sous-sol retenu pour T4.4** : un aperçu tous les N pas (N réglable, 4 à 8) plutôt qu'à
+   chaque pas. C'est tout : pas de thread, pas de file d'images, pas de second pipeline. Le
+   décodage d'aperçu reste synchrone dans le callback, donc il retarde le pas suivant du même
+   montant que le point 5.
+
+**Exemple minimal** (dans `_callback_pas`, `moteur.py:1576`) :
+
+```python
+def _cb(pipe, i, t, step_tensors_dict=None):
+    if on_apercu is not None and i % N == 0:
+        lat = pipe._unpack_latents(step_tensors_dict["latents"], hauteur, largeur,
+                                   pipe.vae_scale_factor)          # :420-426
+        lat = lat.to(pipe.vae.dtype)
+        m = torch.tensor(pipe.vae.config.latents_mean).view(1, pipe.vae.config.z_dim, 1, 1, 1).to(lat)
+        s = torch.tensor(pipe.vae.config.latents_std).view(1, pipe.vae.config.z_dim, 1, 1, 1).to(lat)
+        img = pipe.vae.decode(lat * s + m, return_dict=False)[0][:, :, 0]   # :852
+        on_apercu(pipe.image_processor.postprocess(img, output_type="pil")[0])
+    return {}
+```
+
+### 7.3 Point 5 : img2img / inpainting : n'existe pas dans le pipeline 2.1
+
+**Verdict : NON pour l'img2img à `strength` et l'inpainting par masque. OUI pour la
+génération conditionnée par image (`image=`), qui est la voie de T4.3.**
+
+1. **Aucun paramètre (VÉRIFIÉ)** : la signature complète de `__call__` (`:511-535`) ne porte
+   ni `strength`, ni `mask`, ni `mask_image` ; une recherche de `strength|mask_image|inpaint`
+   sur le fichier du pipeline 2.1 ne renvoie rien. Attention au faux positif :
+   `prompt_embeds_mask` est le masque d'attention **texte**, sans rapport avec un masque
+   d'image.
+2. **Les pipelines « 2505 » ne se greffent pas (VÉRIFIÉ)** : `diffusers/pipelines/qwenimage/`
+   contient bien `pipeline_qwenimage_img2img.py`, `..._edit_inpaint`, `..._inpaint`,
+   `..._edit_plus`, `..._controlnet*`, `..._layered`, mais
+   `QwenImageImg2ImgPipeline.__init__` attend `AutoencoderKLQwenImage`,
+   `Qwen2_5_VLForConditionalGeneration`, `Qwen2Tokenizer`, `QwenImageTransformer2DModel`
+   (`pipeline_qwenimage_img2img.py:155-162`), avec un patchify 2x2 dans `_pack_latents`
+   (`:380-386`) et une compression VAE 8x (`:393`). Le checkpoint 2.1 est autre chose :
+   `AutoencoderKLQwenImage21` (`z_dim: 64`, `scale_factor_spatial: 16`), `Qwen3VL*`,
+   `patch_size: 1` (`modeles/transformer/config.json`). Les poids ne se croisent pas.
+3. **Ce qui existe vraiment : `image=` (VÉRIFIÉ)** : les images de condition sont encodées par
+   Qwen3-VL comme contexte visuel **et** par le VAE comme jettons latents préfixés au bruit
+   (`:659-672`, `_encode_vae_image` `:429-450`, `prepare_latents` `:452-491`, forme et
+   tailles `img_shapes` `:721-729`) ; hauteur et largeur sont déduites du format de la
+   dernière image de condition (`:607-636`, arrondi au multiple de 32 en `:640-642`). C'est de
+   la génération conditionnée (T4.3 « Édition »), pas de l'édition par masque : on ne peut pas
+   dire « ne change que cette zone ».
+4. **Voie de repli théorique, type SDEdit (NON VÉRIFIÉ, risque moyen)** : `latents=` et
+   `sigmas=` sont des paramètres publics (`:511-535`) et `latents` fourni est utilisé tel quel
+   (`:487-488`). `set_timesteps` accepte une liste `sigmas` imposée par l'appelant et lui
+   applique le **même** décalage dynamique (`scheduling_flow_match_euler_discrete.py:349-357`,
+   `timesteps = sigmas * num_train_timesteps` en `:376`), donc un calendrier tronqué est
+   cohérent. `mu` est de son côté recalculé par le pipeline sur la longueur réelle de la
+   séquence (`:736-742`, `calculate_shift` défini dans le module même, `:61`), donc pas à
+   recalculer à la main. Ce qui reste à faire côté app : encoder l'image initiale par le VAE
+   avec la même normalisation, lui ajouter du bruit jusqu'au sigma de départ voulu, et tronquer la
+   grille de sigmas en reproduisant le décalage. À réserver si T4.3 s'avère insuffisant.
+
+**Conséquence plan** : points « non », à retirer du périmètre et à noter dans `README.md`
+(`PLAN_AGENT.md:169`). Aucun inpainting par masque à prévoir en T4.5.
+
+### 7.4 Récapitulatif T4.0
+
+| Point | Existe dans le code installé | Marque | Suite |
+|---|---|---|---|
+| 1 : mode RGBA | oui, déjà en sortie | vérifié | T4.1 : rien à coder côté format ; il reste à établir l'alpha réel par une génération (manuel) |
+| 4 : aperçu intermédiaire | oui (`callback_on_step_end` + latents) | API vérifiée, coût temps non vérifié | T4.4 faisable, aperçu espacé tous les N pas |
+| 5 : img2img / inpainting | non (pas de `strength`, pas de masque) | vérifié | retirer du plan ; T4.3 passe par `image=` |
+
+## 8. Sources
+
+- Modèle : https://huggingface.co/Qwen/Qwen-Image-2.1
+- API fichiers : https://huggingface.co/api/models/Qwen/Qwen-Image-2.1/tree/main?recursive=true
+- API métadonnées : https://huggingface.co/api/models/Qwen/Qwen-Image-2.1
+- README du dépôt : https://huggingface.co/Qwen/Qwen-Image-2.1/raw/main/README.md
+- Configs : `scheduler/scheduler_config.json`, `transformer/config.json`, `vae/config.json`,
+  `text_encoder/config.json`, `model_index.json` (mêmes chemins `/raw/main/...`)
+- Doc diffusers : https://github.com/huggingface/diffusers/blob/main/docs/source/en/api/pipelines/qwenimage21.md
+- Code diffusers v0.41.0 :
+  - https://raw.githubusercontent.com/huggingface/diffusers/v0.41.0/src/diffusers/pipelines/qwenimage21/pipeline_qwenimage21.py
+  - https://raw.githubusercontent.com/huggingface/diffusers/v0.41.0/src/diffusers/models/transformers/transformer_qwenimage21.py
+  - https://raw.githubusercontent.com/huggingface/diffusers/v0.41.0/src/diffusers/models/autoencoders/autoencoder_kl_qwenimage21.py
+- GitHub officiel Qwen : https://github.com/QwenLM/Qwen-Image-2.1
+- Blog : https://qwen.ai/blog?id=qwen-image-2.1
+- Versions PyPI (API `https://pypi.org/pypi/<paquet>/json`) : diffusers 0.43.0, torch 2.15.0,
+  transformers 5.26.0, accelerate 1.16.0, safetensors 0.8.0, customtkinter 6.0.0, pillow 13.0.0, numpy 2.5.5
