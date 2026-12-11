@@ -699,3 +699,47 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   `fond_transparent` n'en fait pas partie : l'ajouter imposerait d'elargir le contrat des presets
   pour un seul usage -- cout si faux : le commentaire annonce une fonctionnalite absente, a
   supprimer ou a honorer des qu'un preset aura besoin de cles hors `_CLES_PRESET`.
+
+## Plan chronologique : BLOC A, etapes 1-3 (2026-12-11)
+
+- E1 (2026-12-11) : etape 1 (depot git) realisee par reconciliation, pas un `git init`
+  frais : le dossier etait deja pousse sur GitHub
+  (`https://github.com/lololerigolo60/qwen-image-generator`, commit initial `efd54aa` =
+  snapshot incomplet mais meilleur `.gitignore`), alors que le dossier local est la verite
+  complete (il manquait cote depot 5 docs : CHANGELOG.md, RECHERCHE.md,
+  PLAN_CHRONOLOGIQUE.md, readme.txt, styles_en.txt). Reconciliation choisie par
+  l'utilisateur (« mettre a jour ») : `git init -b main`, `git remote add origin`,
+  `git fetch`, `git update-ref refs/heads/main origin/main`, `git reset` (mixte : conserve
+  l'arbre de travail, index reconstruit depuis HEAD) -> mise en scene propre et revoyable ;
+  puis commit de l'etat local complet par-dessus `efd54aa` (historique preserve, commit fils
+  `3887dd1`), pousse en fast-forward `efd54aa..3887dd1`. `.gitignore` final = base distante
+  + 3 ajouts (`erreurs.log.1`, `*.bak`, section `.claude/` qui ignore `generat_image.zip`
+  et `settings.local.json`). Aucun `ui.py.bak` present (rien a supprimer). Aucun .py touche
+  par cette etape (la gate commune est en E3).
+- E1 Ruling : `user.name`/`user.email` etaient vides ; identite locale alignee sur l'auteur
+  du commit initial lu depuis `origin/main`
+  (`lololerigolo60 <lololerigolo60@users.noreply.github.com>`, pas devinee) -- cout si faux :
+  aucun, c'est l'auteur reel du depot.
+- E1 Ruling : `.claude/` ajoute au `.gitignore` (etat local Claude Code : sauvegarde zip +
+  `settings.local.json`, specifique a la machine) -- cout si faux : ces fichiers restent hors
+  depot (souhaite) ; s'il faut un jour versionner un `.claude/`, retirer la regle.
+- E2 (2026-12-11) : etape 2 (retrouver les tests) : le dossier `tests/` (14 fichiers) etait
+  deja dans le depot des le commit initial `efd54aa` (le zip etait incomplet, pas le depot),
+  donc rien a remettre. `pytest -q` sous le venv -> 165 passed en 61 s, ce qui correspond au
+  chiffre annonce par le CHANGELOG : baseline de depart confirmee a 165.
+- E3 (2026-12-11) : etape 3 (correctif `ui.py`, bloc duplique deja supprime dans le `ui.py`
+  fourni) verifiee par la gate. Gate : `py_compile` OK (exit 0, venv 3.12.10) ; `pyflakes` ->
+  aucune « redefinition of unused » (donc plus de bloc duplique de premier niveau dans `ui.py`,
+  correctif confirme) ; `pytest -q` -> 165 passed.
+- E3 Ruling : `pyflakes` n'est pas installe dans le venv (3.12.10 ; `requirements-dev.txt`
+  ne declare que `pytest==9.2.0`). La gate du plan ecrit `python -m pyflakes` et `python` nu
+  = python systeme 3.11.9, qui possede pyflakes 4.1.0 : la sous-etape pyflakes est donc
+  lancee avec le python systeme (analyse statique, agnostique de la version ; `py_compile` et
+  `pytest` restent sous venv 3.12). Ne pas ajouter pyflakes au venv ni a `requirements-dev.txt`
+  pour l'instant -- cout si faux : aucun pour la gate (pyflakes est statique) ; a revisiter si
+  un test exige pyflakes sous 3.12.
+- E3 note : `pyflakes` remonte 2 « imported but unused » preexistants dans `moteur.py`
+  (`json` a la ligne 974, `torch` a la ligne 1303) : ce ne sont pas des « redefinition », donc
+  la gate (qui n'interdit que les redefinitions) est verte. Imports locaux dans des fonctions,
+  hors perimetre des etapes 1-3, laisses tels quels (regle chirurgicale de CLAUDE.md :
+  signaler, ne pas supprimer) ; a nettoyer dans une etape dediee le cas echeant.
