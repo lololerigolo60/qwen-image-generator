@@ -604,3 +604,61 @@ brut (ligne 853).
 - Rappel croisé : `callback_on_step_end` existe et peut recevoir `latents`
   (`callback_on_step_end_tensor_inputs`, ligne 532) — déjà noté §7.2, concernera
   l'étape 13, pas l'étape 10.
+
+## 10. Contrôle d'offload au décodage (11/12/2026, vérifié sur le code installe : diffusers 0.43.0 + accelerate 1.16.0)
+
+Etape 11 du plan : vérifier qu'en offload « cpu » le transformer quitte le GPU avant
+le VAE (le log montrait 23,9 Gio alloués au décodage). Si ce n'est pas le cas : le
+décharger explicitement après la dernière étape.
+
+### 10.1 `enable_model_cpu_offload` (offload « cpu »)
+
+- Chaine déclarée par le pipeline : `model_cpu_offload_seq =
+  "text_encoder->transformer->vae"` (pipeline_qwenimage21.py:183). Aucun
+  `_exclude_from_cpu_offload` surplombant ce pipeline → défaut `[]`
+  (pipeline_utils.py:220) : le VAE fait bien partie de la chaine.
+- Le hook accelerate `CpuOffload` (hooks.py:717) ne décharge PAS le modèle après son
+  forward (docstring :719-720) : c'est le **pre_forward du modèle suivant** de la
+  chaine qui décharge le précédent (:745-753, si le précédent n'est pas déjà sur CPU
+  → `prev_module_hook.offload()` + vidage du cache), puis place le modèle courant sur
+  GPU.
+- Conséquence (1) : même DANS le pipeline, le transformer quitte le GPU dès que le
+  forward du VAE commence, avant que les poids du VAE ne soient chargés.
+
+### 10.2 Le décodage séparé (etape 10) donne une garantie encore plus forte
+
+- `maybe_free_model_hooks()` est appelé sans condition en fin de `__call__`
+  (pipeline_qwenimage21.py:856). Avec l'offload « cpu » actif, il relance
+  `enable_model_cpu_offload` (pipeline_utils.py:1250-1271), qui exécute
+  `self.to("cpu")` (:1211) : au moment où le pipeline rend les latents, TOUS les
+  composants sont donc sur CPU.
+- `_decoder_latents` (moteur.py) tourne alors avec le transformer déjà sur CPU ;
+  `vae.decode` ne déclenche que le hook du VAE lui-même (pre_forward le place sur
+  GPU, hooks.py:756-761) et le déchargement du « modèle précédent » est un no-op
+  (:751, déjà sur CPU).
+- Conséquence (2) : en offload « cpu », le décodage ne chevauche plus jamais le
+  transformer sur GPU — depuis l'etape 10, c'est structurel.
+
+### 10.3 Les autres modes (pour mémoire)
+
+- « sequentiel » : `enable_sequential_cpu_offload` pose des `cpu_offload` accelerate
+  PAR-SOUS-MODULE (pipeline_utils.py:1331-1341) ; le `AlignDevicesHook.post_forward`
+  de chaque sous-module décharge ses poids IMMÉDIATEMENT après son forward
+  (hooks.py:422-428). Après la dernière étape, le transformer est donc déjà hors GPU.
+  `_all_hooks` n'est pas peuplé dans ce mode → `maybe_free_model_hooks` est un no-op
+  (:1266), sans impact.
+- « aucun » : `pipe.to("cuda")` (moteur.py:1311-1316) — tout sur GPU, choix explicite
+  de l'utilisateur. Le chiffre de 23,9 Gio du log est cohérent avec ce mode (ou avec
+  du cache réserve compté comme alloué) ; non confirmable sans generation reelle.
+
+### 10.4 Verdict pour l'etape 11
+
+Le transformer quitte bien le GPU avant le VAE en offload « cpu » (garanties (1) et
+(2)) : pas de déchargement explicite nécessaire après la dernière étape → AUCUN
+CHANGEMENT DE CODE (la condition « si ce n'est pas le cas » du plan n'est pas remplie).
+
+Observation accessoire (non touchée) : le `vae.to(cuda)` explicite après chargement
+(moteur.py:1286-1291, « laisser le VAE en VRAM ») ne survit qu'à la PREMIÈRE génération :
+`maybe_free_model_hooks` le remet ensuite sur CPU (:1211), et les décodages suivants
+sont servis par le hook du VAE. Le bénéfice annoncé (éviter les allers-retours) ne
+s'applique donc qu'à la première génération.

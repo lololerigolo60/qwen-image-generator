@@ -1083,3 +1083,18 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   NON VERIFIE tant qu'une vraie image n'a pas ete comparee a l'ancien
   chemin : generation reelle, OOM de decodage et rendu cote a cote
   restent a observer sur GPU.
+
+- E11 (2026-12-11) : verification d'offload au decodage, aucun changement de code (etape 11).
+  Verifie sur le code installe (accelerate 1.16.0 + diffusers 0.43.0) que le
+  transformer quitte bien le GPU avant le VAE en offload « cpu » : double garantie -
+  (a) le hook en chaine "text_encoder->transformer->vae" (pipeline_qwenimage21.py:183)
+  decharge le modele precedent au pre_forward du VAE (accelerate hooks.py:745-753),
+  (b) depuis l'etape 10 le decodage a lieu APRES que le pipeline ait rendu les
+  latents, or maybe_free_model_hooks (pipeline :856 -> pipeline_utils.py:1271) remet
+  tous les composants sur CPU (:1211). La condition « si ce n'est pas le cas » du plan
+  n'est pas remplie : pas de dechargement explicite a ajouter. Details et modes
+  « sequentiel » / « aucun » dans RECHERCHE.md §10. Observation (non supprimee) : le
+  vae.to(cuda) explicite apres chargement (moteur.py:1286-1291) ne survit qu'a la
+  premiere generation - maybe_free_model_hooks le remet ensuite sur CPU. NON VERIFIE :
+  la mesure des 23,9 Gio alloues au decodage (log d'origine) suppose une vraie
+  generation sur GPU pour etre reconfirmee ; la verification faite porte sur le code.
