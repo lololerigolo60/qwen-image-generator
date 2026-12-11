@@ -1184,3 +1184,5 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   Test vu ROUGE (TypeError) puis VERT ; gate : 212 passed. Documentation :
   RECHERCHE.md §15. NON VERIFIE : generation reelle avec references et
   lecture des tEXt par un viewer PNG.
+
+- E17 (2026-12-11) : comparateur A/B. Nouveau module comparateur.py : deux images dans une fenetre (CTkToplevel + canvas), zoom synchronise par molette (25 a 400 %), curseur de revelation par clic/glisse (borne 5 % des bords), deux modes "cote a cote" et "reveal" (B aligne au pixel sur A). Bouton "Comparateur A/B" dans la galerie : image selectionnee = A, dialogue fichier = B. Tests : 4 (3 comparateur + 1 cablage galerie) ; les tests partagent UNE racine Tk par module car un second Tk() cree apres destruction du premier ne mappe plus ses CTkToplevel sous Windows. NON VERIFIE : ergonomie en interaction reelle (molette/glisse) et tres grandes images.

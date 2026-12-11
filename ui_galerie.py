@@ -22,6 +22,7 @@ except ImportError as exc:  # dépendance manquante -> message lisible
         "Exécutez lancer.bat (crée l'environnement et installe les dépendances)."
     ) from exc
 
+import comparateur
 import configuration
 import historique
 
@@ -144,6 +145,11 @@ class GalerieMixin:
         # l'image selectionnee part comme reference dans l'onglet Edition.
         ctk.CTkButton(ligne_actions, text="Variation (réf. édition)", height=26,
                       command=self._variation_selection,
+                      ).pack(side="left", padx=(0, 6))
+        # Etape 17 : comparateur A/B (image selectionnee = A, fichier choisi
+        # en dialogue = B) : zoom synchronise et curseur de revelation.
+        ctk.CTkButton(ligne_actions, text="Comparateur A/B", height=26,
+                      command=self._comparer_selection,
                       ).pack(side="left", padx=(0, 6))
 
     # ------------------------------------------------- sauvegarde + aperçu + historique
@@ -445,6 +451,31 @@ class GalerieMixin:
             self._statut("Cliquez d'abord une image de la galerie.")
             return
         self._ajouter_reference(self._entrees_galerie[numero]["chemin"])
+
+    def _comparer_selection(self):
+        """Bouton « Comparateur A/B » (etape 17) : A = image de la galerie
+        selectionnee, B = fichier choisi en dialogue. Le choix et le dialogue
+        restent ici ; comparateur.FenetreComparateur ne recoit que deux PIL."""
+        numero = self._historique_selection
+        if not 0 <= numero < len(self._entrees_galerie):
+            self._statut("Cliquez d'abord une image de la galerie.")
+            return
+        chemin_a = self._entrees_galerie[numero]["chemin"]
+        chemin_b = filedialog.askopenfilename(
+            parent=self, title="Seconde image (B)",
+            filetypes=[("Images", "*.png *.jpg *.jpeg *.webp *.bmp")])
+        if not chemin_b:
+            return  # dialogue annule
+        try:
+            im_a = Image.open(chemin_a)
+            im_a.load()
+            im_b = Image.open(chemin_b)
+            im_b.load()
+        except Exception:
+            self._statut("Image illisible pour le comparateur A/B.")
+            return
+        comparateur.FenetreComparateur(self, im_a, im_b)
+        self._statut("Comparateur A/B ouvert (molette = zoom, glisser = curseur).")
 
     def _action_historique(self, mode):
         """Boutons sous la galerie, appliques a la derniere image cliquee :

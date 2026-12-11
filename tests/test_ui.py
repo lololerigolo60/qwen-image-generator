@@ -1180,6 +1180,42 @@ def test_texte_diagnostic_log_absent_verser_une_note(tmp_path):
     assert "aucun GPU CUDA" in texte
 
 
+# ------------------------- Etape 17 : comparateur A/B depuis la galerie
+
+def test_comparer_selection_garde_puis_ouverture(monkeypatch, tmp_path):
+    """« Comparateur A/B » : sans selection, statut et rien ne s'ouvre ;
+    dialogue annule, rien ne s'ouvre ; dialogue acceptee, le comparateur
+    s'ouvre sur l'image selectionnee (A) et le fichier choisi (B)."""
+    import ui
+    import ui_galerie
+    from PIL import Image
+
+    app = ui.Application()
+    try:
+        app._entrees_galerie = []
+        app._historique_selection = -1
+        app._comparer_selection()  # sans selection : statut, pas de plantage
+
+        chemin = tmp_path / "b.png"
+        Image.new("RGBA", (8, 8), "green").save(chemin)
+        app._entrees_galerie = [{"chemin": str(chemin)}]
+        app._historique_selection = 0
+        monkeypatch.setattr(ui_galerie.filedialog, "askopenfilename",
+                            lambda **_k: "")  # dialogue annule
+        app._comparer_selection()
+        assert not [w for w in app.winfo_children()
+                    if w.winfo_class() == "Toplevel"]
+        monkeypatch.setattr(ui_galerie.filedialog, "askopenfilename",
+                            lambda **_k: str(chemin))
+        app._comparer_selection()
+        fenetres = [w for w in app.winfo_children()
+                    if w.winfo_class() == "Toplevel"]
+        assert len(fenetres) == 1
+        fenetres[0].destroy()
+    finally:
+        app.destroy()
+
+
 def test_variation_ajoute_une_reference_et_bascule_onglet(tmp_path):
     """Etape 15 : « Variation » envoie l'image comme reference a l'etape 14.
     _ajouter_reference charge l'image, la joint aux references (plafond

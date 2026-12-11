@@ -911,3 +911,52 @@ le livrable ; recharger automatiquement les références sera une étape future.
 ### Non vérifié
 - Génération réelle avec références + lecture des tEXt par un viewer PNG
   (le test lit les tEXt via PIL, mécanisme déjà éprouvé par l'étape D5).
+
+## 16. Étape 17 : comparateur A/B (11/12/2026)
+
+### Vérifié (code lu, rien deviné)
+- `CTkToplevel` existe : `customtkinter/windows/ctk_toplevel.py:16`,
+  classe `CTkToplevel(tkinter.Toplevel, CTkAppearanceModeBaseClass, ...)`.
+- `ImageTk.PhotoImage.__init__(self, image=None, size=None, **kw)` et
+  `ImageTk.getimage(photo)` (retourne la PIL) — utilisés par les tests pour
+  lire le composite affiché pixel à pixel.
+- Quirk Windows mesuré (script de diagnostic jetable) : un second `Tk()`
+  créé après destruction du premier ne mappe plus ses `CTkToplevel`
+  (canvas resté à 200x140 par défaut), alors qu'un `Toplevel` tkinter brut
+  sous ce second root mappe normalement, et qu'une racine partagée mappe
+  tous les comparateurs créés séquentiellement. L'app réelle n'a qu'une
+  racine : c'est une limite du banc de test, pas du produit. Les tests
+  utilisent donc une racine Tk portée par le module (fixture `scope="module"`).
+
+### Rulings
+- Point d'entrée : l'image sélectionnée dans la galerie = A, le fichier
+  choisi par dialogue = B. Le plan dit « deux images côte à côte » sans
+  dire d'où viennent les images ; A issu de l'historique évite un second
+  dialogue et permet « comparer cette sortie avec... ». Coût si faux :
+  l'utilisateur préférerait deux dialogues — trivial à changer.
+- Rendu : UN canvas + UNE image PIL recomposée par redraw (zones A/B
+  transparentes combinées par `Image.composite` avec masque blanc à gauche
+  du séparateur). Un seul chemin de rendu pour les deux modes ; le « zoom
+  synchronisé » est structurel (un seul facteur). Coût si faux : latence
+  sur de très grandes images — tuiles incrémentales seulement si ça
+  saccade (commentaire `ponytail:` dans comparateur.py).
+- Mode révélation : B est redimensionné/positionné comme A (même échelle,
+  même centre) pour un alignement pixel à pixel — sinon la révélation
+  comparerait des cadrages différents.
+- Pas de pan : le zoom centre l'image. Le curseur est borné à 5 % des bords
+  pour rester saisissable.
+- `bind_all("<MouseWheel>")` est global à l'application ; la fermeture passe
+  par `protocol("WM_DELETE_WINDOW", _fermer)` qui `unbind_all` avant
+  `destroy`, sinon le zoom partirait les futures molettes de l'app.
+
+### Test
+ROUGE : `ModuleNotFoundError: comparateur` puis `AttributeError
+_comparer_selection` (avant implémentation). VERT : 4/4 (bascule de mode +
+bornes zoom ; révélation A gauche / B droite + bornes du curseur ; côte à
+côte ; câblage galerie sans sélection / dialogue annulé / accepté).
+Gate : 216 passed ; pyflakes inchangé (2 avertissements préexistants).
+
+### Non vérifié
+- Interaction réelle molette/glisse dans la fenêtre ouverte (ergonomie,
+  fluidité) — les tests pilotent les méthodes directement.
+- Comportement sur de très grandes images (mémoire du recompose complet).
