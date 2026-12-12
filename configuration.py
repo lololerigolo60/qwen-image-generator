@@ -271,6 +271,11 @@ PRESETS_DEFAUT: dict[str, dict] = {
         "scheduler": "beta", "shift": 0.0, "vae_modele": "aucun",
         "offload": "cpu", "suffixe_prompt": "", "prompt_negatif": "",
     },
+    "ComfyUI 2.1": {
+        "resolution": "1:1", "steps": 25, "cfg": 1.0,
+        "scheduler": "euler", "shift": 0.0, "vae_modele": "aucun",
+        "offload": "cpu", "suffixe_prompt": "", "prompt_negatif": "",
+    },
 }
 
 _CLES_PRESET = ("resolution", "steps", "cfg", "scheduler", "shift",

@@ -1503,3 +1503,15 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   llm_local, prompts_lib. Tests : 3 nouveaux = 345 passed ; pyflakes :
   mêmes 2 avis préexistants de tests/test_ui.py (lignes décalées), aucun
   nouvel avis. Gate : pytest 345 passed (342 + 3).
+- E40 (2026-12-12) : étape 40, preset livré « ComfyUI 2.1 » dans
+  PRESETS_DEFAUT (resolution 1:1, steps 25, cfg 1.0, scheduler euler,
+  shift 0.0, vae_modele aucun, offload cpu, suffixe et negatif vides —
+  calqué sur le KSampler du workflow source Qwen_image_2.1_031126.json) ;
+  note LoRA turbo : le contrat _CLES_PRESET ne transporte pas les LoRA et
+  le workflow source n'en utilise aucun — pour reproduire son rendu,
+  désactiver la LoRA turbo dans Paramètres (documenté readme.txt, pas
+  dans le code) ; documentation readme.txt (sections presets, Mode
+  créatif, Réécrire le prompt, limites portée à 346 tests) et README.md
+  (fonctions avancées, titre « étapes 12 à 40 ») ; 1 test nouveau
+  (test_preset_comfy_21_libre) ; étape 39 (tâche 5 du plan, combinaison
+  des analyses) REPORTÉE — non réalisée à la demande de l'utilisateur.

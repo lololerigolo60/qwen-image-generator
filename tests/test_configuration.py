@@ -139,6 +139,18 @@ def test_presets_defauts_livres_avec_leurs_cles():
             assert cle in preset, cle
 
 
+def test_preset_comfy_21_libre():
+    """Etape 40 : preset calqué sur le KSampler du workflow ComfyUI
+    Qwen_image_2.1_031126.json ([seed, fixed, 25, 1, euler, simple])."""
+    presets = configuration.charger_presets()
+    p = presets["ComfyUI 2.1"]
+    assert p["resolution"] == "1:1"
+    assert p["steps"] == 25
+    assert p["cfg"] == 1.0
+    assert p["scheduler"] == "euler"
+    assert p["shift"] == 0.0
+
+
 def test_presets_aller_retour_sauver_puis_supprimer(tmp_path):
     """T2.4 : un preset enregistre n'ecrase pas les presets livres ; la
     suppression d'un preset livre persiste (le fichier porte l'ensemble

@@ -53,6 +53,11 @@ en Python via diffusers, sans ComfyUI ni logiciel tiers.
   restaurés au lancement.
 - Presets nommes : enregistrer, appliquer, supprimer une configuration
   complete des reglages (menu dedie "Presets").
+- Preset livre "ComfyUI 2.1" : reglages calques sur le KSampler du
+  workflow ComfyUI Qwen 2.1 (1:1, 25 steps, euler, cfg 1.0, shift 0).
+  Les presets ne transportent PAS les LoRA ; le workflow source n'en
+  utilise aucun, donc pour reproduire son rendu desactiver la LoRA
+  turbo dans Parametres.
 
 
 3. SORTIE DES IMAGES
@@ -163,6 +168,12 @@ fois, generation coupée pendant l'operation, annulation possible.
   chacun, plus une variation par plan ; resultat propose en apercu puis
   ajoute a la file (un travail par prompt), avec option "seed commune" pour
   tous.
+- MODE CREATIF (ComfyUI Qwen 2.1) : ligne de selection parmi 13 modes
+  extraits du workflow ComfyUI Qwen_image_2.1 (modes_prompts.json) : 11
+  modes texte (le prompt passe par le gabarit correspondant, memes gardes
+  que "Ameliorer le prompt") + 2 modes image (analyse de l'image
+  selectionnee dans la galerie : "Seulement le sujet", "Style de cette
+  image") ; resultat propose via l'apercu avant/apres.
 - Selection du modele local (liste des modeles installés sur Ollama ou
   LM Studio, rafraichie au lancement et a la demande).
 
@@ -191,6 +202,10 @@ fois, generation coupée pendant l'operation, annulation possible.
   reference dans l'onglet Édition (plafond de 3, en jointure), qui attend
   l'instruction.
 - Bouton "Generer (edition)" sur l'onglet Édition.
+- Bouton "Reecrire le prompt" (a cote de "Generer (edition)") :
+  l'instruction passe par le gabarit i2i du workflow ComfyUI (mode
+  "reecriture_i2i") ; le texte réecrit remplace l'instruction apres
+  validation dans l'apercu avant/apres.
 
 
 12. OUTILS DE LA GALERIE
@@ -300,8 +315,9 @@ fois, generation coupée pendant l'operation, annulation possible.
   1024, sans erreur). Les fonctions ajoutees depuis (estimation VRAM,
   apercu intermediere, repli anti-OOM, Édition, comparateur, planche,
   vision locale, wildcards, série LLM, CLI, API, dossier surveille,
-  clavier, tags) sont verifiees par tests (doubles, 327 au total) mais
-  PAS par generation reelle : session de test manuel a faire.
+  clavier, tags, modes créatifs ComfyUI, réécriture i2i) sont verifiees
+  par tests (doubles, 346 au total) mais PAS par generation reelle :
+  session de test manuel a faire.
 - L'estimation de VRAM est un calibrage par exces (7,0 Go/Mpx), pas une
   mesure : a retalonner apres des generations reelles.
 - LM Studio n'a pas ete verifie en live (pas d'installation) ; le chemin
