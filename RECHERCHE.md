@@ -1404,3 +1404,57 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
   étape 34).
 - Rendu de la nouvelle ligne dans le prompteur réel et l'ajout à la file
   par clic (pas de Tk dans les tests).
+
+## §26 — Etape 27 : CLI headless (12/12/2026)
+
+### Arbitrages
+
+- « import cli ne charge ni Tk ni torch » : imports de niveau module
+  limites a la stdlib + configuration + file_travaux (les deux vérifiés
+  stdlib-only) ; moteur importé DANS les fonctions (_un, _fichier,
+  _code_pour). Le critère est testé en SOUS-PROCESSUS : conftest importe
+  torch dans le processus pytest, donc une vérification in-process serait
+  toujours fausse (tests/test_cli.py::test_import_cli_sans_torch_ni_tk).
+- Réglages : configuration.charger() (config enregistree) + surcharges
+  CLI, puis configuration.valider (largeur/hauteur recalculées par
+  _finaliser). Constat : valider() retombe SILENCIEUSEMENT sur la
+  résolution par défaut si la clé est inconnue (configuration.py:152-153) ;
+  le CLI (borne de confiance) lève donc une erreur explicite via
+  resoudre_resolution avant d'appliquer --res.
+- Réutilisation du moteur, même contrat que l'UI : charger puis generer
+  avec les mêmes kwargs que ui_generation (prompt, prompt_negatif,
+  largeur, hauteur, steps, cfg, seed, nombre_images, scheduler_nom,
+  shift, seed_par_image, fond_transparent) ; mode --file : rechargement
+  si doit_recharger, comme _thread_grille. Moteur.annuler() existe
+  (moteur.py:1792) mais n'est pas nécessaire au CLI : la génération est
+  synchrone sur le thread principal, Ctrl+C = KeyboardInterrupt → code 3.
+- Sauvegarde : PNG seuls via configuration.nom_fichier + compteur de
+  collision (même convention que _sauver_images, ui_galerie.py:168),
+  sans PngInfo ni .json latéral ni index historique ; coin documenté
+  « ponytail: » dans cli.py._sauver, chemin de montée = répliquer
+  _sauver_images si la sortie CLI doit être relue par la galerie.
+  Chemin + seed RÉELLE imprimés par image (scriptabilité).
+- Codes de sortie : 0 succès, 1 erreur (prompt vide, fichier absent,
+  ModeleAbsentError…), 2 OOM (MemoireSaturee), 3 annulation
+  (GenerationAnnulee ou KeyboardInterrupt). Le plan n'exige que « ≠ 0 si
+  OOM ou annulation » ; la séparation est gardée pour les scripts.
+- --file ne modifie pas les états des travaux : file_travaux.json est
+  possédé par l'application (règle « ne pas éditer à la main ») ; le CLI
+  le lit, premier échec = stop (contrat simple, documenté dans la
+  docstring).
+
+### Test
+
+- RED : 11 failed (cli.py absent). GREEN : 291 passed (280 + 11).
+  Double : _FauxMoteur posé par monkeypatch sur moteur.Moteur (les
+  fonctions du CLI accèdent à l'attribut au moment de l'appel) ;
+  ResultatGeneration réel avec de fausses images PIL. Critère
+  sous-processus : vert (torch/customtkinter/tkinter/diffusers absents de
+  sys.modules après import cli).
+- flake : tests/test_cli.py clean ; avis préexistants inchangés
+  (moteur.py:1060 « json », moteur.py:1389 « torch »).
+
+### Non vérifié
+
+- Génération réelle par le CLI sur GPU réel (chargement du modèle, OOM,
+  Ctrl+C, --file avec de vrais travaux) : session de test manuel, étape 34.

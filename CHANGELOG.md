@@ -1278,3 +1278,22 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   moteur.py). Documentation : RECHERCHE.md §25. NON VERIFIE : qualité
   réelle de la série avec un LLM réel, rendu de la nouvelle ligne dans le
   prompteur réel, ajout réel à la file par clic (test manuel étape 34).
+- E27 (2026-12-12) : etape 27, CLI headless. cli.py : --prompt, --steps,
+  --res, --n, --out et --file travaux.json. Réutilise configuration
+  (valider, nom_fichier) et file_travaux (charger) ; moteur importe
+  PARESSEUSEMENT dans les fonctions : « import cli » ne charge ni Tk ni
+  torch (critère du plan, testé en sous-processus). Réglages = config
+  enregistree + surcharges CLI puis valider ; résolution inconnue = erreur
+  explicite (valider() retomberait silencieusement sur le défaut).
+  Sauvegarde = PNG seuls au nommage de l'app (pas de PngInfo, pas de
+  .json latéral, pas d'historique : CLI headless, corner documenté dans
+  cli.py). --file : chaque travail sur le même moteur (rechargement si
+  doit_recharger), premier échec = stop, les états du fichier de travaux
+  ne sont pas touchés (la file reste possédée par l'app). Codes de
+  sortie : 0 succès, 1 erreur (prompt vide, fichier absent, modèle
+  absent…), 2 OOM (MemoireSaturee), 3 annulation (GenerationAnnulee ou
+  Ctrl+C). Tests : 11 nouveaux dans tests/test_cli.py (Moteur doublé,
+  aucune génération réelle) = 291 passed ; gate : py_compile 0, pyflakes
+  (2 avis préexistants moteur.py). Documentation : RECHERCHE.md §26.
+  NON VERIFIE : génération réelle par le CLI sur GPU réel (test manuel,
+  étape 34).
