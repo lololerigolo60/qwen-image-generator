@@ -117,26 +117,6 @@ class EditionMixin:
         if ajoutes:
             self._rafraichir_liste_edition()
 
-    def _ajouter_reference(self, chemin):
-        """Etape 15 : joint UNE image comme reference (bouton « Variation »
-        de la galerie). Meme plafond et meme chargement que le depot ;
-        bascule l'onglet pour la montrer. Renvoie True si ajoutee."""
-        try:
-            img = Image.open(chemin)
-            img.load()
-        except Exception:
-            self._statut("Image illisible : " + chemin)
-            return False
-        if len(self._images_edition) >= _NB_MAX:
-            self._statut(f"Deja {_NB_MAX} references : retirez-en une d'abord.")
-            return False
-        self._images_edition.append(img)
-        self._rafraichir_liste_edition()
-        if getattr(self, "onglets", None) is not None:
-            self.onglets.set("Édition")
-        self._statut("Variation : image ajoutee comme reference (onglet Edition).")
-        return True
-
     def _retirer_image(self, index):
         del self._images_edition[index]
         self._rafraichir_liste_edition()

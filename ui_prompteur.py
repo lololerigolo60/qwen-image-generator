@@ -105,7 +105,12 @@ class PrompteurMixin:
         self.curseur_k_serie = ctk.CTkSlider(ligne_serie, from_=2, to=8,
                                              number_of_steps=6, width=90)
         self.curseur_k_serie.set(4)
+        self.curseur_k_serie.configure(command=self._valeur_k_serie)
         self.curseur_k_serie.pack(side="left", padx=(0, 6))
+        # Etape 46 : le curseur affiche sa valeur a cote (set() ne declenche
+        # pas la commande -> le libellé est initialise a la valeur par defaut).
+        self.libelle_k_serie = ctk.CTkLabel(ligne_serie, text="4", width=24)
+        self.libelle_k_serie.pack(side="left", padx=(0, 6))
         self.case_seed_commune_serie = ctk.CTkCheckBox(
             ligne_serie, text="seed commune", width=105)
         self.case_seed_commune_serie.pack(side="left", padx=(0, 6))
@@ -396,6 +401,10 @@ class PrompteurMixin:
 
     # ------------------------------- etape 26 : « Série » (LLM texte)
 
+    def _valeur_k_serie(self, valeur):
+        """Etape 46 : le curseur « k » affiche sa valeur a cote."""
+        self.libelle_k_serie.configure(text=str(int(round(float(valeur)))))
+
     def _demarrer_serie(self):
         """Bouton « Série » : depuis UNE idée, k prompts d'une série
         cohérente (bloc sujet constant + une variation par plan). Mêmes
@@ -502,40 +511,6 @@ class PrompteurMixin:
                      f"à la file.")
 
     # ------------------------------------- etape 20 : « Décrire » (vision)
-
-    def _demarrer_description(self):
-        """Bouton « Décrire » (galerie) : décrit l'image sélectionnée (dernier
-        clic) avec un modèle vision local. Mêmes gardes que les autres
-        opérations LLM + sélection obligatoire ; le résultat passe par
-        l'aperçu avant/après existant (llm_resultat), jamais d'écrasement
-        direct du prompt."""
-        numero = self._historique_selection
-        if not 0 <= numero < len(self._entrees_galerie):
-            self._statut("Cliquez d'abord une image de la galerie.")
-            return
-        if self._occupe:
-            self._statut("Prompteur IA : opération en cours, réessayez après.")
-            return
-        if self._llm_occupe:
-            self._statut("Prompteur IA : opération déjà en cours.")
-            return
-        self._llm_occupe = True
-        # Pas de partage VRAM pendant le LLM vision (même garde que le
-        # reste du prompteur) ; le premier appel peut charger le modèle (~1 min).
-        self._etat_boutons(True)
-        self._annulation_llm.clear()
-        self.bouton_decrire.configure(state="disabled")
-        self._statut("Prompteur IA : description de l'image (le premier "
-                     "appel peut charger le modèle vision, ~1 min)…")
-        modele = self.option_modele_llm.get()  # bug 12/12/2026 : modèle
-        if modele == "(aucun serveur)":        # des paramètres, lu au clic
-            modele = ""
-        threading.Thread(
-            target=self._thread_description,
-            args=(self._entrees_galerie[numero]["chemin"],
-                  self.texte_prompt.get("1.0", "end").strip(),
-                  self._reglages.get("llm_serveur", ""), modele),
-            daemon=True).start()
 
     def _thread_description(self, chemin, prompt_avant, serveur="",
                             modele="", systeme=""):
@@ -669,7 +644,6 @@ class PrompteurMixin:
         self.bouton_ameliorer.configure(state="normal")
         self.bouton_negatif.configure(state="normal")
         self.bouton_modifier_llm.configure(state="normal")
-        self.bouton_decrire.configure(state="normal")
         self.bouton_serie.configure(state="normal")
         self.bouton_mode_creatif.configure(state="normal")
         self.bouton_recrire.configure(state="normal")   # etape 38

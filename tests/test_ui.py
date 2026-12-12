@@ -574,7 +574,7 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         _statut=lambda m: None,
         _annulation_llm=threading.Event(),
         bouton_ameliorer=boutons, bouton_negatif=boutons,
-        bouton_modifier_llm=boutons, bouton_decrire=boutons,
+        bouton_modifier_llm=boutons,
         bouton_serie=boutons,
         # Etape 36 : la ligne « Mode créatif » (boutons + menu des modes
         # texte) ; _fin_llm reactive bouton_mode_creatif comme les autres.
@@ -1205,49 +1205,6 @@ def test_thread_description_erreur_llm_message_clair(monkeypatch):
                                      "Aucun modele avec la capacite « vision ».")
 
 
-def test_demarrer_description_exige_une_selection(monkeypatch):
-    """Garde « Décrire » : aucune image selectionnee -> statut, pas de
-    thread ; avec une selection -> thread lance (chemin + prompt avant en
-    instantané, aucun widget lu dans le thread)."""
-    import ui
-
-    app = _faux_app_llm_occupe(monkeypatch, False)
-    statuts = []
-    app._statut = statuts.append
-
-    ui.Application._demarrer_description(app)
-    assert _FauxThreadLLM.lances == []
-    assert statuts and "galerie" in statuts[-1].lower()
-
-    app._historique_selection = 0
-    app._entrees_galerie = [{"chemin": "a.png"}]
-    ui.Application._demarrer_description(app)
-    assert len(_FauxThreadLLM.lances) == 1
-    assert app._llm_occupe is True
-    assert _FauxThreadLLM.lances[0][0] == "a.png"  # instantané du chemin
-
-
-def test_demarrer_description_passe_le_modele_des_parametres(monkeypatch):
-    """Bug 12/12/2026 : « Décrire » (galerie) comme le descripteur doit
-    utiliser le modèle choisi dans les paramètres (lu au clic, comme les
-    autres opérations LLM) ; « (aucun serveur) » compte comme « aucun
-    modèle » (« »)."""
-    from types import SimpleNamespace
-    import ui
-    app = _faux_app_llm_occupe(monkeypatch, False)
-    app._historique_selection = 0
-    app._entrees_galerie = [{"chemin": "a.png"}]
-    ui.Application._demarrer_description(app)
-    assert len(_FauxThreadLLM.lances) == 1
-    assert _FauxThreadLLM.lances[0][-1] == "m1"   # modele en dernier ici
-    app.option_modele_llm = SimpleNamespace(get=lambda: "(aucun serveur)")
-    app._llm_occupe = False   # le 1er clic a pose l'état occupé
-    del _FauxThreadLLM.lances[:]
-    ui.Application._demarrer_description(app)
-    assert len(_FauxThreadLLM.lances) == 1
-    assert _FauxThreadLLM.lances[0][-1] == ""
-
-
 # --------------------------------- boutons « … » des modeles personnalises
 
 def test_parcourir_fichier_inscrit_le_fichier_choisi(monkeypatch, tmp_path):
@@ -1558,46 +1515,6 @@ def test_planche_bascule_selection_et_export(monkeypatch, tmp_path):
         assert dest.is_file()
         with zipfile.ZipFile(dest) as z:
             assert "planche.json" in z.namelist()
-    finally:
-        app.destroy()
-
-
-def test_variation_ajoute_une_reference_et_bascule_onglet(tmp_path):
-    """Etape 15 : « Variation » envoie l'image comme reference a l'etape 14.
-    _ajouter_reference charge l'image, la joint aux references (plafond
-    _NB_MAX), bascule l'onglet sur « Edition » ; _variation_selection vise
-    la derniere image cliquee de la galerie."""
-    import ui
-    import ui_edition
-    from PIL import Image
-
-    app = ui.Application()
-    try:
-        chemin = tmp_path / "source.png"
-        Image.new("RGB", (65, 50), "red").save(str(chemin))
-        assert app._ajouter_reference(str(chemin)) is True
-        assert len(app._images_edition) == 1
-        assert app.onglets.get() == "Édition"  # bascule d'onglet
-
-        # Plafond : au-dela de _NB_MAX, refus (False, rien n'est ajoute).
-        for i in range(5):
-            p = tmp_path / f"x{i}.png"
-            Image.new("RGB", (8, 8)).save(str(p))
-            app._ajouter_reference(str(p))
-        assert len(app._images_edition) == ui_edition._NB_MAX
-        assert app._ajouter_reference(str(tmp_path / "absent.png")) is False
-        assert len(app._images_edition) == ui_edition._NB_MAX
-
-        # Bouton « Variation » sur l'entree selectionnee de la galerie.
-        app._images_edition = []
-        app._entrees_galerie = [{"chemin": str(chemin)}]
-        app._historique_selection = 0
-        app._variation_selection()
-        assert len(app._images_edition) == 1
-        # Sans selection : rien n'ajoute.
-        app._historique_selection = -1
-        app._variation_selection()
-        assert len(app._images_edition) == 1
     finally:
         app.destroy()
 
@@ -1927,3 +1844,151 @@ def test_titres_modes_descripteur_filtre_i2i(monkeypatch):
     monkeypatch.setattr(prompts_lib, "charger_modes", lambda *a, **k: modes)
     assert ui_generation._titres_modes_descripteur() == [
         "Photo réaliste", "Seulement le sujet"]
+
+
+# ----------------- etape 46 : divers reajustements (demande utilisateur,
+#                 fichier « divers reajustement.txt », 7 points)
+
+import pytest  # etape 46 : fixture module reelle ci-dessous
+
+
+@pytest.fixture(scope="module")
+def app_reelle():
+    """UNE app reelle partagee par les tests de l'etape 46 (build ~4 s ;
+    les tests existants en construisent une par test). update() force la
+    mise en page : les tests de defilement lisent des geometries reelles.
+    Assertions sans dependance entre tests : chacun remet l'etat qu'il
+    modifie en fin de test."""
+    import ui
+    app = ui.Application()
+    try:
+        app.update()
+        yield app
+    finally:
+        app.destroy()
+
+
+def test_etape46_valeur_apercu_sur_le_bon_label(app_reelle):
+    """Point 1 : la valeur du reglage « Aperçu pendant la génération
+    (tous les N pas) » doit etre affichee a cote du curseur, dans SON
+    propre libelle (ui_generation.ligne_plage). Avant : le label
+    d'apercu galerie (ui_galerie) ecrasait l'attribut libelle_apercu,
+    _appliquer_fichier y ecrivait la valeur et le libellé du curseur
+    restait vide (le placeholder « CTkLabel » a l'ecran) ; le label
+    galerie est renomme _libelle_apercu."""
+    app = app_reelle
+    assert hasattr(app, "_libelle_apercu")
+    assert app._libelle_apercu is not app.libelle_apercu
+    assert app.libelle_apercu.cget("text") == str(
+        int(float(app.curseur_apercu.get())))
+
+
+def test_etape46_curseur_k_serie_affiche_sa_valeur(app_reelle):
+    """Point 2 : le curseur « k » de la serie affiche sa valeur a cote
+    (defaut 4) ; _valeur_k_serie alimente ce libellé (set() du curseur
+    ne declenche pas la commande, comme les autres curseurs)."""
+    app = app_reelle
+    assert app.libelle_k_serie.cget("text") == "4"
+    app._valeur_k_serie(6.0)
+    assert app.libelle_k_serie.cget("text") == "6"
+    app._valeur_k_serie(4.0)   # remet l'etat partage
+
+
+def test_etape46_apercu_natif_et_defilable(app_reelle, monkeypatch):
+    """Point 3 : l'apercu est affiche en TAILLE NATIVE (une image 2048
+    n'est plus reduite pour tenir dans la zone) dans une zone
+    deplacable (CTkScrollableFrame -> barres de defilement) ; la molette
+    le defile."""
+    import customtkinter as ctk
+    from PIL import Image
+    app = app_reelle
+    assert isinstance(app.zone_apercu, ctk.CTkScrollableFrame)
+    redim = []
+    vrai_resize = Image.Image.resize
+    # ctk 6.0 : CTkImage reconstruit ses PhotoImage via resize a l'échelle
+    # de l'affichage (1.0 ici -> size identique) ; on verifie que rien n'est
+    # REDIMENSIONNE en dessous du natif, point du signaler par l'utilisateur.
+    monkeypatch.setattr(Image.Image, "resize",
+                        lambda self, size, *a, **k: redim.append(size)
+                        or vrai_resize(self, size, *a, **k))
+    app._afficher_apercu(Image.new("RGB", (2048, 2048), "red"))
+    app.update()   # la mise en page / le scrollregion suivent par <Configure>
+    assert all(largeur >= 2048 and hauteur >= 2048
+               for largeur, hauteur in redim)
+    assert app._image_apercu._size == (2048, 2048)
+    # la molette defile l'apercu natif (liaison posee sur le label)
+    canevas = app.zone_apercu._parent_canvas
+    assert canevas.yview() != (0.0, 1.0), "apercu non debordant"
+    avant = canevas.yview()[0]
+    app._libelle_apercu._canvas.event_generate("<MouseWheel>", delta=-120)
+    app.update()
+    assert canevas.yview()[0] > avant
+
+
+def test_etape46_galerie_assez_haute(app_reelle):
+    """Point 4 : la rangée de la galerie reserve la place d'au moins
+    3 lignes de miniatures (minsize) au lieu d'etre serree par l'apercu."""
+    app = app_reelle
+    # ctk 6.0 : CTkScrollableFrame.grid() redirige vers un frame interne
+    # (_parent_frame) ; le vrai conteneur en grille est son master.
+    droite = app.galerie._parent_frame.master
+    minsize = int(droite.grid_rowconfigure(3, "minsize") or 0)
+    assert minsize >= 360   # 3 lignes de vignettes (pitch ~122 px)
+
+
+def test_etape46_galerie_defile_a_la_molette(app_reelle):
+    """Point 5 : la molette de la souris defile la galerie (contenu
+    reellement plus haut que la zone : historique de l'utilisateur). Le
+    gestionnaire lie aux cellules defile ~120 px par cran (le lie ctk
+    global ne ferait que 20 px) et consomme l'evenement (« break »)."""
+    import customtkinter as ctk
+    app = app_reelle
+    canevas = app.galerie._parent_canvas
+    assert canevas.yview() != (0.0, 1.0), "galerie non debordante"
+    # cellules = CTkFrame (liees) ; le bouton « charger plus » (CTkButton)
+    # ne porte pas la liaison.
+    cible = next(w for w in app.galerie.winfo_children()
+                 if isinstance(w, ctk.CTkFrame))
+    avant = canevas.yview()[0]
+    cible._canvas.event_generate("<MouseWheel>", delta=-120)
+    app.update()
+    apres = canevas.yview()[0]
+    assert apres > avant
+    # un cran = 120 px (pas les 20 px du gestionnaire ctk global)
+    hauteur = canevas.winfo_children()[0].winfo_height()
+    deplace = (apres - avant) * hauteur
+    assert 100 <= deplace <= 140
+
+
+def test_etape46_fonctions_inutiles_supprimees(app_reelle):
+    """Points 6 et 7 : les boutons « Réutiliser la seed », « Variante
+    (nouvelle seed) », « Variation (réf. édition) », « Décrire » (galerie)
+    et le bouton de fond de l'apercu ont ete retires, avec leur code mort
+    associe ; ce qui est garde reste (garde anti-surplus de zeale)."""
+    import ui
+    import ui_widgets
+    app = app_reelle
+    for nom in ("_demarrer_description", "_variation_selection",
+                "_changer_fond_apercu", "_ajouter_reference"):
+        assert not hasattr(ui.Application, nom), nom
+    assert not hasattr(app, "bouton_decrire")
+    assert not hasattr(app, "bouton_fond")
+    assert not hasattr(app, "_derniere_apercu")
+    assert not hasattr(ui_widgets, "FONDS_APERCU")
+    assert "FONDS_APERCU" not in ui.__all__
+    textes = set()
+
+    def _parcourir(w):
+        for c in w.winfo_children():
+            try:
+                t = c.cget("text")
+            except Exception:
+                t = None
+            if t:
+                textes.add(str(t))
+            _parcourir(c)
+
+    _parcourir(app)
+    for attendu in ("Réutiliser les réglages", "Comparateur A/B",
+                    "Planche contact (ZIP)"):
+        assert attendu in textes, attendu

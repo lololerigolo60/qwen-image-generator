@@ -1621,3 +1621,38 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   367 -> 368) ; la ligne « 327 au total » du README.md n'est PAS touchée
   : minor différé M4, décision utilisateur ; pyflakes : rien sur les
   fichiers touchés ; suite : `pytest -q` -> 368/368.
+- E46 (2026-12-12) : divers reajustements de l'interface signales par
+  l'utilisateur (fichier « divers reajustement.txt », 7 points) ;
+  (1) la valeur de « Aperçu pendant la génération (Tous les N pas) »
+  s'affichait sur le label de la galerie (le label d'apercu de la colonne
+  droite ecrasait `libelle_apercu` du slider) : le label galerie est
+  renomme `_libelle_apercu`, le slider retrouve son propre libelle ;
+  (2) le curseur « k » de la série affichait une valeur vide : libelle
+  `libelle_k_serie` ajoute a cote (initialise a 4, `set()` ne declenchant
+  pas la commande) branche sur `_valeur_k_serie` ; (3) l'apercu 2048
+  etait reduit pour tenir dans la fenetre (« adapte a la hauteur ») :
+  desormais TAILLE NATIVE sur fond sombre fixe dans une
+  `CTkScrollableFrame` deplacable, `Image.resize` n'est plus appele par
+  l'application (les PhotoImage ctk restent a l'echelle 1.0) ; (4) la
+  rangee galerie reserve desormais la place d'au moins 3 lignes de
+  miniatures (`grid_rowconfigure(3, weight=1, minsize=400)`) ; (5) la
+  molette de la souris defile galerie ET aperçu par pas de 120 px
+  (liaison `<MouseWheel>` sur les widgets internes remontant au
+  `CTkScrollableFrame` maitre + « break », au lieu des ~20 px du
+  gestionnaire global ctk) ; (6) boutons galerie « Reutiliser la seed »,
+  « Variante (nouvelle seed) », « Variation (ref. edition) » et « Decrire»
+  retires (redites ; « Reutiliser les reglages », « Comparateur A/B » et
+  « Planche contact (ZIP) » conserves) : methods `_variation_selection`,
+  `_demarrer_description`, `EditionMixin._ajouter_reference` supprimees
+  (le depot glisser-deposer reste), `_appliquer_meta` et
+  `_action_historique` simplifies, `_fin_llm` ne reactive plus
+  `bouton_decrire` ; (7) bouton « Fond : clair/damier/sombre » retire
+  (`_changer_fond_apercu`, `_derniere_apercu`, `FONDS_APERCU` supprimes ;
+  `_fond_apercu` conservé, fixe en « sombre ») ; le descripteur d'image
+  de l'onglet Generation (bouton « Decrire » distinct) est intact.
+  Tests : 6 nouveaux sur UNE app reelle partagee (fixture module, build
+  ~4 s) couvrant les 7 points, RED observe avant correctif (defilement
+  20 px/molette, minsize 0, attributs absents) ; 3 tests obsolete
+  supprimes (2 sur `_demarrer_description`, 1 sur « Variation ») ;
+  documentation readme.txt (decompte 368 -> 371) ;
+  suite : `pytest -q` -> 371/371.

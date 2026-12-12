@@ -30,7 +30,7 @@ import planche
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
-from ui_widgets import FONDS_APERCU, _fond_apercu
+from ui_widgets import _fond_apercu
 
 
 # T1.3 : la galerie se charge par lots (60 miniatures au depart, le reste
@@ -96,27 +96,22 @@ class GalerieMixin:
         droite = ctk.CTkFrame(self, corner_radius=8)
         droite.pack(side="left", fill="both", expand=True, padx=(5, 10), pady=10)
 
-        ctk.CTkLabel(droite, text="Aperçu (adapté à la hauteur — l'original est conservé)",
-                     anchor="w").grid(row=0, column=0, sticky="w", padx=8, pady=(8, 0))
-        # T4.1 : choix du fond de l'aperçu (damier = transparence lisible).
-        self.bouton_fond = ctk.CTkButton(
-            droite, text="", width=170, height=24,
-            command=self._changer_fond_apercu)
-        self.bouton_fond.grid(row=0, column=1, sticky="e", padx=8, pady=(6, 0))
-        self._changer_fond_apercu()
-        # Fond sombre fixe : rend la transparence (canal alpha RGBA) lisible.
-        # weight=8 : l'aperçu capte l'essentiel de la hauteur disponible.
-        droite.grid_rowconfigure(0, weight=8)
+        # Etape 46 : titre et bouton de fond retires (a la demande) ; le fond
+        # sombre fixe rend la transparence (canal alpha RGBA) lisible.
+        droite.grid_rowconfigure(0, weight=1)
         droite.grid_rowconfigure(1, weight=0)  # libellé galerie : hauteur fixe
         droite.grid_rowconfigure(2, weight=0)  # barre recherche / tag / favoris
-        droite.grid_rowconfigure(3, weight=1)  # galerie (l'aperçu prime)
+        # Etape 46 : minsize = place pour 3 lignes de miniatures (pitch
+        # ~122 px) ; weight=1 partout, la hauteur se repart egalement.
+        droite.grid_rowconfigure(3, weight=1, minsize=400)
         droite.grid_columnconfigure(0, weight=1)
-        self.zone_apercu = ctk.CTkFrame(droite, fg_color="#212126", height=200)
+        self.zone_apercu = ctk.CTkScrollableFrame(droite, fg_color="#212126")
         self.zone_apercu.grid(row=0, column=0, sticky="nsew", padx=8, pady=4)
-        self.libelle_apercu = ctk.CTkLabel(
+        self._libelle_apercu = ctk.CTkLabel(
             self.zone_apercu, text="Aucune image pour l'instant",
             fg_color="transparent", text_color="#9a9aa2")
-        self.libelle_apercu.grid(row=0, column=0)
+        self._libelle_apercu.grid(row=0, column=0)
+        self._libelle_apercu.bind("<MouseWheel>", self._molette_defile)
 
         ctk.CTkLabel(droite, text="Galerie (sessions précédentes comprises)",
                      anchor="w").grid(row=1, column=0, sticky="w", padx=8, pady=(8, 0))
@@ -138,25 +133,16 @@ class GalerieMixin:
         self.galerie.grid(row=3, column=0, sticky="nsew", padx=4, pady=4)
 
         # T1.2 : actions sur l'entree de galerie selectionnee (dernier clic).
+        # Etape 46 : « Réutiliser la seed », « Variante (nouvelle seed) »,
+        # « Variation (réf. édition) » et « Décrire » retires a la demande
+        # (redites : la seed se regle dans l'onglet Génération, les images
+        # de l'onglet Édition se depilent, le descripteur vit dans l'onglet
+        # Génération).
         ligne_actions = ctk.CTkFrame(droite, fg_color="transparent")
         ligne_actions.grid(row=4, column=0, sticky="ew", padx=8, pady=(0, 8))
-        for _texte, _mode in (("Réutiliser les réglages", "reglages"),
-                              ("Réutiliser la seed", "seed"),
-                              ("Variante (nouvelle seed)", "variante")):
-            ctk.CTkButton(ligne_actions, text=_texte, height=26,
-                          command=lambda m=_mode: self._action_historique(m),
-                          ).pack(side="left", padx=(0, 6))
-        # Etape 15 : « Variation » (autre chose que « Variante » ci-dessus) :
-        # l'image selectionnee part comme reference dans l'onglet Edition.
-        ctk.CTkButton(ligne_actions, text="Variation (réf. édition)", height=26,
-                      command=self._variation_selection,
+        ctk.CTkButton(ligne_actions, text="Réutiliser les réglages", height=26,
+                      command=self._action_historique,
                       ).pack(side="left", padx=(0, 6))
-        # Etape 20 : « Décrire » l'image selectionnee avec un modele vision
-        # local ; la proposition passe par l'apercu avant/apres du prompteur.
-        self.bouton_decrire = ctk.CTkButton(ligne_actions, text="Décrire",
-                                            height=26,
-                                            command=self._demarrer_description)
-        self.bouton_decrire.pack(side="left", padx=(0, 6))
         # Etape 17 : comparateur A/B (image selectionnee = A, fichier choisi
         # en dialogue = B) : zoom synchronise et curseur de revelation.
         ctk.CTkButton(ligne_actions, text="Comparateur A/B", height=26,
@@ -267,53 +253,42 @@ class GalerieMixin:
             f"Terminé : {len(chemins)} image(s) en {duree:.1f}s "
             f"→ {reglages['dossier_sortie']}")
 
-    def _changer_fond_apercu(self):
-        """Bouton « Fond : ... » (T4.1) : passe au fond suivant et redessine
-        l'aperçu courant (s'il y en a un) sur le nouveau fond."""
-        self._fond_apercu = FONDS_APERCU[
-            (FONDS_APERCU.index(self._fond_apercu) + 1) % len(FONDS_APERCU)]
-        self.bouton_fond.configure(text=f"Fond : {self._fond_apercu}")
-        if self._derniere_apercu is not None:
-            self._afficher_apercu(self._derniere_apercu)
-
     def _afficher_apercu(self, image):
-        """Affiche une COPIE réduite (LANCZOS) sur le fond choisi (T4.1).
-        L'image d'origine n'est ni redimensionnée ni détruite."""
-        self.libelle_apercu.destroy()
+        """Affiche l'image en TAILLE NATIVE sur le fond sombre (etape 46 :
+        la reduction est supprimee, la zone est deplacable et la molette
+        défile ; l'image d'origine n'est ni redimensionnee ni detruite)."""
+        self._libelle_apercu.destroy()
         if image is None:
-            self._derniere_apercu = None  # T4.1 : plus rien a redessiner
-            self.libelle_apercu = ctk.CTkLabel(
+            self._libelle_apercu = ctk.CTkLabel(
                 self.zone_apercu, text="(aucune image)",
                 fg_color="transparent", text_color="#9a9aa2")
-            self.libelle_apercu.pack(expand=True)
+            self._libelle_apercu.pack(expand=True)
+            self._libelle_apercu.bind("<MouseWheel>", self._molette_defile)
             return
-        # L'aperçu remplit la hauteur de la zone : on dimensionne d'abord par la
-        # hauteur, puis on borne par la largeur (l'image garde ses proportions).
-        copie = image.copy()
-        # update_idletasks force un DESSIN COMPLET de la fenetre (plusieurs
-        # centaines de ms si la galerie est pleine) : ne le faire que tant
-        # que la zone n'a pas ete positionnee ; ensuite winfo_* renvoient la
-        # veritable geometrie sans forcer de redessin.
-        if max(self.zone_apercu.winfo_height(),
-               self.zone_apercu.winfo_width()) <= 1:
-            self.update_idletasks()
-        hauteur = max(self.zone_apercu.winfo_height(), 100)
-        largeur = max(self.zone_apercu.winfo_width(), 100)
-        echelle = min(hauteur / copie.height, largeur / copie.width)
-        if echelle < 1:  # réduction uniquement, jamais d'agrandissement
-            copie = copie.resize((max(1, int(copie.width * echelle)),
-                                  max(1, int(copie.height * echelle))), Image.LANCZOS)
-        if copie.mode != "RGBA":
-            copie = copie.convert("RGBA")
-        self._derniere_apercu = copie  # T4.1 : permet de redessiner sur un autre fond
+        copie = image if image.mode == "RGBA" else image.convert("RGBA")
         fond = _fond_apercu(copie.size, self._fond_apercu).convert("RGBA")
         fond.alpha_composite(copie)
         self._image_apercu = ctk.CTkImage(fond, size=fond.size)
-        self.libelle_apercu = ctk.CTkLabel(self.zone_apercu, image=self._image_apercu,
+        self._libelle_apercu = ctk.CTkLabel(self.zone_apercu, image=self._image_apercu,
                                            text="")
-        self.libelle_apercu.grid(row=0, column=0, sticky="nsew")
-        self.zone_apercu.grid_rowconfigure(0, weight=1)
-        self.zone_apercu.grid_columnconfigure(0, weight=1)
+        self._libelle_apercu.grid(row=0, column=0, sticky="nsew")
+        self._libelle_apercu.bind("<MouseWheel>", self._molette_defile)
+
+    def _molette_defile(self, evt):
+        """Etape 46 : la molette defile la zone deplacable sous le pointeur
+        (apercu natif, galerie) par pas de 120 px, au lieu des ~20 px du
+        gestionnaire global ctk ; « break » empeche le double defilement.
+        Les bind ctk tombent sur les widgets internes (canvas/label) : on
+        remonte au CTkScrollableFrame maitre pour defiler SON canevas."""
+        widget = evt.widget
+        while widget is not None and not isinstance(widget, ctk.CTkScrollableFrame):
+            widget = getattr(widget, "master", None)
+        if widget is None:
+            return
+        canevas = widget._parent_canvas
+        if canevas.yview() != (0.0, 1.0):
+            canevas.yview_scroll(int(-evt.delta), "units")
+        return "break"
 
     # ------------------------------------------------- T1.3 : galerie persistante
 
@@ -406,6 +381,7 @@ class GalerieMixin:
         for widget in (cellule, bouton, etoile):
             widget.bind("<Enter>", lambda _e, r=entree: self._survol_galerie(r))
             widget.bind("<Button-3>", menu_suppression)
+            widget.bind("<MouseWheel>", self._molette_defile)  # etape 46
 
     def _selection_galerie(self, chemin, numero):
         """Clic sur une miniature : la selectionne (cible des boutons
@@ -480,24 +456,12 @@ class GalerieMixin:
         self._appliquer_meta(meta)
         self._statut(f"Réglages chargés depuis {os.path.basename(chemin)}")
 
-    def _appliquer_meta(self, meta, **ecrase):
+    def _appliquer_meta(self, meta):
         """Fusionne les reglages deduits d'une meta dans les reglages
-        courants, puis remplit l'UI. `ecrase` : surcharges ponctuelles
-        (ex. seed=-1 pour une variante)."""
+        courants, puis remplit l'UI."""
         fusion = dict(self._reglages)
         fusion.update(_reglages_depuis_meta(meta))
-        fusion.update(ecrase)
         self._appliquer_fichier(fusion)
-
-    def _variation_selection(self):
-        """Bouton « Variation » (etape 15) : l'image de la galerie
-        selectionnee (dernier clic) part comme reference dans l'onglet
-        Edition (etape 14), qui bascule et attend l'instruction."""
-        numero = self._historique_selection
-        if not 0 <= numero < len(self._entrees_galerie):
-            self._statut("Cliquez d'abord une image de la galerie.")
-            return
-        self._ajouter_reference(self._entrees_galerie[numero]["chemin"])
 
     def _comparer_selection(self):
         """Bouton « Comparateur A/B » (etape 17) : A = image de la galerie
@@ -561,11 +525,10 @@ class GalerieMixin:
         self._statut(f"Planche contact exportee : {len(selection)} image(s) "
                      f"-> {chemin}")
 
-    def _action_historique(self, mode):
-        """Boutons sous la galerie, appliques a la derniere image cliquee :
-        « reglages » recharge tout, « seed » ne change que la seed (celle
-        REELLEMENT utilisee pour cette image), « variante » recharge tout
-        avec une seed aleatoire."""
+    def _action_historique(self):
+        """Bouton « Réutiliser les réglages » : recharge tous les reglages
+        de la derniere image cliquee (etape 46 : les modes « seed » et
+        « variante » sont retires a la demande)."""
         numero = self._historique_selection
         if not 0 <= numero < len(self._entrees_galerie):
             self._statut("Cliquez d'abord une image de la galerie.")
@@ -574,20 +537,5 @@ class GalerieMixin:
         if not meta:
             self._statut("Aucune métadonnée lisible pour cette image.")
             return
-        if mode == "seed":
-            seed = _entier(meta.get("seed"))
-            if seed is None or seed < 0:
-                seed = _entier(meta.get("seed_demandee"))
-            if seed is None or seed < 0:
-                self._statut("Seed non disponible pour cette image.")
-                return
-            self.case_seed_aleatoire.set(False)
-            self.champ_seed.delete(0, "end")
-            self.champ_seed.insert(0, str(seed))
-            self.champ_seed.configure(state="normal")
-            self._sauver_config()
-            self._statut(f"Seed {seed} réutilisée.")
-            return
-        self._appliquer_meta(meta, **({"seed": -1} if mode == "variante" else {}))
-        self._statut("Variante : mêmes réglages, seed aléatoire."
-                     if mode == "variante" else "Réglages de l'image rechargés.")
+        self._appliquer_meta(meta)
+        self._statut("Réglages de l'image rechargés.")

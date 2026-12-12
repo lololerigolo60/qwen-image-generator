@@ -36,11 +36,11 @@ import file_travaux
 # __all__ : pyflakes 4.1.0 compte les noms listés comme utilisés, ce qui évite
 # « imported but unused » pour BoutonImage/_images_bouton (seuls noms que le
 # code restant de ui.py n'utilise pas directement ; vérifié empiriquement).
-from ui_widgets import (BoutonImage, FONDS_APERCU, _MenuDeroulant,
+from ui_widgets import (BoutonImage, _MenuDeroulant,
                         _demander_texte, _fond_apercu, _favori_choisi,
                         _images_bouton, _vue_favori)
 
-__all__ = ["BoutonImage", "FONDS_APERCU", "_LOT_GALERIE", "_MenuDeroulant",
+__all__ = ["BoutonImage", "_LOT_GALERIE", "_MenuDeroulant",
            "_demander_texte", "_fond_apercu", "_favori_choisi",
            "_images_bouton", "_lot_suivant", "_reglages_depuis_meta",
            "_vue_favori"]
@@ -227,7 +227,6 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
         self._memoire_masque = False
         self._image_apercu = None  # garde la référence CTkImage (pas de GC)
         self._fond_apercu = "sombre"  # T4.1 : fond par défaut (comportement d'origine)
-        self._derniere_apercu = None  # T4.1 : copie affinee, pour changer de fond
 
         # Le moteur est construit paresseusement (aucun appel bloquant).
         import moteur as module_moteur

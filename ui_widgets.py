@@ -320,10 +320,6 @@ class BoutonImage(ctk.CTkLabel):
         self._afficher(self._etat)
 
 
-# T4.1 : fonds de l'aperçu, dans l'ordre du bouton « Fond : ... ».
-FONDS_APERCU = ("damier", "sombre", "clair")
-
-
 def _fond_apercu(taille, choix, case=16):
     """Fond (image RVB de `taille`) sur lequel collage de l'aperçu.
 
