@@ -1242,3 +1242,18 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   py_compile 0, pyflakes (2 avis preexistants moteur.py). Documentation :
   RECHERCHE.md §23. NON VERIFIE : dialogue de confirmation >200 travaux
   (UI, pas de Tk en test) ; usage reel du dossier wildcards/ (test manuel).
+
+- E25 (2026-12-12) : etape 25, corpus comme source de wildcards.
+  __corpus:fichier__ resout wildcards/fichier.txt au format numerote
+  « [n] description » via prompts_lib.depuis_corpus (numero retire,
+  lignes sans numero conservees, lignes vides ignorees — aucune duplication
+  de regex) ; meme dossier wildcards/ que les wildcards ordinaires (convention
+  unique, pas de chemin arbitraire). La regex de nom accepte desormais « : »
+  ([A-Za-z0-9_:-]) ; le prefixe « corpus: » est traite dans charger_wildcards,
+  donc tirage, produit cartesien et decliner_prompt l'heritent sans
+  changement ; erreurs explicites « Corpus inconnu » / « Corpus vide ».
+  Tests : 4 nouveaux tests dans test_wildcards.py (format numerote,
+  tirage deterministe, combinaison avec {a|b}, fichier absent) = 266
+  passed ; gate : py_compile 0, pyflakes (2 avis preexistants moteur.py).
+  Documentation : RECHERCHE.md §24. NON VERIFIE : usage reel de fichiers
+  corpus (test manuel).

@@ -85,3 +85,45 @@ def test_decliner_prompt_wildcard_inconnu_erreur(tmp_path):
     d = _dossier(tmp_path)
     with pytest.raises(ValueError):
         file_travaux.decliner_prompt("__fantome__", "tirage", dossier=d)
+
+
+# ---------------------------------------------------------------------------
+# Etape 25 : __corpus:fichier__ relit wildcards/fichier.txt au format
+# numerote « [n] description » (prompts_lib.depuis_corpus).
+
+def _corpus(tmp_path):
+    d = _dossier(tmp_path)
+    (tmp_path / "wildcards" / "perso.txt").write_text(
+        "[1] un robot\n[2] un dragon\n\nligne libre\n", encoding="utf-8")
+    return d
+
+
+def test_corpus_wildcard_format_numerote(tmp_path):
+    """Le numero [n] est retire ; les lignes sans numero sont conservees
+    telles quelles (comportement prompts_lib.depuis_corpus)."""
+    d = _corpus(tmp_path)
+    assert file_travaux.charger_wildcards("corpus:perso", dossier=d) == \
+        ["un robot", "un dragon", "ligne libre"]
+
+
+def test_corpus_wildcard_tirage_deterministe(tmp_path):
+    d = _corpus(tmp_path)
+    r = file_travaux.resoudre_wildcards("__corpus:perso__", dossier=d,
+                                        rng=random.Random(5))
+    assert r in ("un robot", "un dragon", "ligne libre")
+    assert file_travaux.resoudre_wildcards("__corpus:perso__", dossier=d,
+                                           rng=random.Random(5)) == r
+
+
+def test_corpus_wildcard_combinable(tmp_path):
+    d = _corpus(tmp_path)
+    r = file_travaux.decliner_prompt("__corpus:perso__ et {a|b}",
+                                     "produit cartésien", dossier=d)
+    assert len(r) == 6
+    assert r[0] == "un robot et a"
+
+
+def test_corpus_wildcard_absent_erreur(tmp_path):
+    d = _dossier(tmp_path)
+    with pytest.raises(ValueError):
+        file_travaux.charger_wildcards("corpus:fantome", dossier=d)

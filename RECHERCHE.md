@@ -1339,3 +1339,26 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 - Dialogue de confirmation au-delà de 200 travaux (UI, pas de Tk en test ;
   même précédent que le dialogue de lot T2.2, jamais testé).
 - Usage réel du dossier wildcards/ (fichiers réels, test manuel).
+
+## §24 — Étape 25 : Corpus comme source de wildcards (12/12/2026)
+
+### Rulings
+
+- Ruling : « corpus:fichier » vit DANS wildcards/ comme les wildcards
+  ordinaires (« wildcards/fichier.txt »), pas un chemin arbitraire : une
+  seule convention de dossier, pas de traversée de chemin utilisateur.
+- Ruling : le format numéroté est délégué à prompts_lib.depuis_corpus
+  (déjà testé T3.3) : « [n] description » -> numéro retiré ; ligne sans
+  numéro conservée telle quelle ; lignes vides ignorées. Aucune duplication
+  de regex.
+- La regex de nom gagne « : » (classe [A-Za-z0-9_:-]) ; le préfixe est
+  traité dans charger_wildcards, donc resoudre/produire/decliner héritent
+  du corpus sans changement. Erreurs explicites distinctes (« Corpus
+  inconnu », « Corpus vide »).
+
+### Test
+
+- RED : 4 tests ajoutés à tests/test_wildcards.py -> 3 failed (le corpus
+  n'était pas reconnu) + 1 déjà vert (fichier absent -> ValueError, hérité).
+- GREEN : 266 passed (262 + 4) ; gate : py_compile 0, pyflakes (2 avis
+  préexistants moteur.py), pytest 266 passed.

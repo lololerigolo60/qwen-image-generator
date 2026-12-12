@@ -150,9 +150,9 @@ def produire_variables(prompt: str) -> list:
 # {a|b} : la résolution a lieu à la création des travaux (même mode que les
 # variables), jamais pendant la génération.
 
-# Nom de wildcard : lettres, chiffres, _ et - (« corpus:fichier » de l'étape
-# 25 ajoutera « : » ici le moment venu).
-_WILDCARD = re.compile(r"__([A-Za-z0-9_-]+)__")
+# Nom de wildcard : lettres, chiffres, _ et - ; « : » pour les corpus
+# préfixés « corpus: » (etape 25).
+_WILDCARD = re.compile(r"__([A-Za-z0-9_:-]+)__")
 
 # Au-delà de ce nombre de travaux, le dialogue de lot demande confirmation.
 SEUIL_CONFIRMATION_LOT = 200
@@ -161,8 +161,22 @@ SEUIL_CONFIRMATION_LOT = 200
 def charger_wildcards(nom: str, dossier: str | None = None) -> list:
     """Lit wildcards/nom.txt : une entrée par ligne non vide (espaces
     retirés, BOM toléré). Dossier par défaut : wildcards/ à côté de ce
-    module. Fichier absent, vide ou illisible -> ValueError explicite."""
+    module. Fichier absent, vide ou illisible -> ValueError explicite.
+    Préfixe « corpus: » (etape 25) : le fichier est lu au format numéroté
+    « [n] description » via prompts_lib.depuis_corpus (le numéro est
+    retiré, les lignes sans numéro sont conservées)."""
+    import prompts_lib
     base = dossier if dossier is not None else os.path.join(_DOSSIER, "wildcards")
+    if nom.startswith("corpus:"):
+        chemin = os.path.join(base, nom[len("corpus:"):] + ".txt")
+        try:
+            with open(chemin, encoding="utf-8-sig") as f:
+                lignes = prompts_lib.depuis_corpus(f.read())
+        except OSError:
+            raise ValueError(f"Corpus inconnu : {chemin}") from None
+        if not lignes:
+            raise ValueError(f"Corpus vide : {chemin}")
+        return lignes
     chemin = os.path.join(base, f"{nom}.txt")
     try:
         with open(chemin, encoding="utf-8-sig") as f:
