@@ -581,6 +581,13 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         option_mode_creatif=SimpleNamespace(get=lambda: "Photo réaliste"),
         bouton_mode_creatif=boutons,
         bouton_recrire=boutons,   # etape 38 (réécriture i2i, onglet Édition)
+        # Etape 41 (descripteur) : bloc sous le prompt de l'onglet Génération.
+        bouton_descriptor=boutons,
+        option_mode_descriptor=SimpleNamespace(get=lambda: "(aucun)"),
+        _chemin_descriptor="a.png",
+        zone_descriptor_resultat=SimpleNamespace(
+            get=lambda *a: "", delete=lambda *a: None,
+            insert=lambda *a: None),
         option_modele_llm=SimpleNamespace(get=lambda: "m1"),
         option_style_llm=SimpleNamespace(get=lambda: "réaliste"),
         case_traduire=SimpleNamespace(get=lambda: False),
@@ -589,6 +596,7 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         _thread_llm=lambda *a: None, _thread_negatif=lambda *a: None,
         _thread_modification=lambda *a: None,
         _thread_description=lambda *a: None,
+        _thread_descriptor=lambda *a: None,   # etape 41 (descripteur)
         _historique_selection=-1, _entrees_galerie=[],
     )
 
@@ -605,7 +613,8 @@ def test_llm_deja_en_cours_refuse_un_deuxieme_operation(monkeypatch):
                     ui.Application._demarrer_negatif,
                     ui.Application._demarrer_modification,
                     ui.Application._demarrer_serie,
-                    ui.Application._demarrer_mode):   # etape 36
+                    ui.Application._demarrer_mode,   # etape 36
+                    ui.Application._demarrer_descriptor):   # etape 41
         app = _faux_app_llm_occupe(monkeypatch, True)
         methode(app)
         assert _FauxThreadLLM.lances == [], methode.__name__
@@ -1679,3 +1688,145 @@ def test_message_fin_duree_et_seeds_producteur_consommateur():
     ui.GalerieMixin._terminer_generation(cote, *fin[1:])
     assert "12.5s" in statuts[0]
     assert cote._derniere_seed == 4242
+
+
+# ------------------------------- etape 41 : descripteur d'image (logique)
+
+def test_demarrer_descriptor_sans_image_statut(monkeypatch):
+    """Descripteur sans image choisie : statut clair, pas de thread."""
+    import ui
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    app._chemin_descriptor = ""
+    statuts = []
+    app._statut = statuts.append
+    ui.Application._demarrer_descriptor(app)
+    assert _FauxThreadLLM.lances == []
+    assert statuts and "image" in statuts[-1].lower()
+
+
+def test_demarrer_descriptor_defaut_utilise_systeme_fin(monkeypatch):
+    """Menu sur la sentinelle « (aucun) » : SYSTEME_DESCRIPTION_FIN part au
+    thread (pas de lecture de modes_prompts.json)."""
+    import llm_local
+    import ui
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    ui.Application._demarrer_descriptor(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert app._llm_occupe is True
+    assert _FauxThreadLLM.lances[0][0] == "a.png"      # chemin en instantané
+    assert _FauxThreadLLM.lances[0][-1] == llm_local.SYSTEME_DESCRIPTION_FIN
+
+
+def test_demarrer_descriptor_utilise_le_systeme_du_mode(monkeypatch):
+    """Un mode sélectionné : son gabarit est résolu par clic (reload du
+    fichier) et passe au thread en dernier argument."""
+    from types import SimpleNamespace
+    import prompts_lib
+    import ui
+    modes = [{"id": "photo", "titre": "Photo réaliste", "type": "texte",
+              "systeme": "GABARIT PHOTO"}]
+    monkeypatch.setattr(prompts_lib, "charger_modes", lambda *a, **k: modes)
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    app.option_mode_descriptor = SimpleNamespace(get=lambda: "Photo réaliste")
+    ui.Application._demarrer_descriptor(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert _FauxThreadLLM.lances[0][-1] == "GABARIT PHOTO"
+
+
+def test_demarrer_descriptor_mode_introuvable_statut(monkeypatch):
+    """Review Focus 1 : titre de menu absent de modes_prompts.json (menu
+    périmé) : statut clair nommant le fichier, pas de thread."""
+    from types import SimpleNamespace
+    import prompts_lib
+    import ui
+    monkeypatch.setattr(prompts_lib, "charger_modes", lambda *a, **k: [])
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    app.option_mode_descriptor = SimpleNamespace(get=lambda: "Photo réaliste")
+    statuts = []
+    app._statut = statuts.append
+    ui.Application._demarrer_descriptor(app)
+    assert _FauxThreadLLM.lances == []
+    assert statuts and "modes_prompts.json" in statuts[-1]
+
+
+def test_thread_descriptor_poste_llm_descriptor(monkeypatch):
+    """Review Focus 5 : le thread poste (« llm_descriptor », texte) avec le
+    système passé, et la VRAM est rendue (même contrat que
+    _thread_description)."""
+    import llm_local
+    import ui
+    app = _faux_app_llm()
+    appels = {}
+    monkeypatch.setattr(llm_local, "premier_serveur",
+                        lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "liberer_memoire",
+                        lambda url: appels.setdefault("libere", url))
+    monkeypatch.setattr(llm_local, "decrire_image",
+                        lambda chemin, **k: appels.setdefault("kw", k)
+                        and "description")   # setdefault renvoie k (vrai)
+    ui.Application._thread_descriptor(app, "a.png", systeme="GAB")
+    assert appels["kw"]["systeme"] == "GAB"
+    assert appels.get("libere") == "http://x"
+    assert app.file.get_nowait() == ("llm_descriptor", "description")
+    assert app.file.empty()
+
+
+def test_consommateur_llm_descriptor_ecrit_dans_la_fenetre():
+    """La branche « llm_descriptor » appelle _fin_llm puis écrit le texte
+    dans la fenêtre de résultat (pas d'aperçu avant/après)."""
+    from types import SimpleNamespace
+    import ui
+    actions = []
+    app = SimpleNamespace(
+        _fin_llm=lambda: actions.append("fin"),
+        _afficher_apercu_llm=lambda *a: actions.append("apercu"),
+        zone_descriptor_resultat=SimpleNamespace(
+            delete=lambda *a: actions.append("delete"),
+            insert=lambda i, t: actions.append(("insert", t))),
+        _statut=lambda m: None,
+    )
+    ui.Application._traiter_element(
+        app, ("llm_descriptor", "une description"), SimpleNamespace())
+    assert actions[0] == "fin"
+    assert "delete" in actions
+    assert ("insert", "une description") in actions
+    assert "apercu" not in actions
+
+
+def test_copier_descriptor_remplace_le_prompt():
+    """Review Focus 2 : « Copier dans le prompt » remplace texte_prompt
+    (comme « Appliquer » et le prompt négatif) et sauvegarde ; résultat
+    vide : statut seulement, rien n'est écrasé."""
+    from types import SimpleNamespace
+    import ui
+    actions = []
+    app = SimpleNamespace(
+        zone_descriptor_resultat=SimpleNamespace(get=lambda *a: "  un texte  "),
+        texte_prompt=SimpleNamespace(
+            delete=lambda *a: actions.append("delete"),
+            insert=lambda i, t: actions.append(("insert", t))),
+        _sauver_config=lambda: actions.append("sauver"),
+        _statut=lambda m: None,
+    )
+    ui.Application._copier_descriptor(app)
+    assert actions[0] == "delete"
+    assert ("insert", "un texte") in actions      # stripped
+    assert "sauver" in actions
+
+    app.zone_descriptor_resultat = SimpleNamespace(get=lambda *a: "   ")
+    del actions[:]
+    ui.Application._copier_descriptor(app)
+    assert actions == []                           # vide : pas d'écriture
+
+
+def test_fin_llm_reactive_le_bouton_descriptor(monkeypatch):
+    """Review Focus 3 : _fin_llm réactive bouton_descriptor (sinon mort
+    après la première description)."""
+    from types import SimpleNamespace
+    import ui
+    app = _faux_app_llm_occupe(monkeypatch, True)
+    etats_btn = []
+    app.bouton_descriptor = SimpleNamespace(
+        configure=lambda **k: etats_btn.append(k))
+    ui.Application._fin_llm(app)
+    assert {"state": "normal"} in etats_btn

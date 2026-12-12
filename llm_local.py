@@ -116,6 +116,18 @@ SYSTEME_DESCRIPTION = (
     "only concrete visual elements visible in the image.\n"
     + _REGLE_SORTIE)
 
+# Etape 41 : descripteur d'image : description FINE dédiée (prompt système
+# de l'entrée « (aucun) » du menu du descripteur ; insistance sur la
+# précision et le détail, comme demandé par l'utilisateur).
+SYSTEME_DESCRIPTION_FIN = (
+    "The user sends you ONE image. Describe it with extreme precision and "
+    "rich detail, as a text-to-image prompt: every visible subject, pose, "
+    "expression, clothing and accessories, composition, camera angle, "
+    "lighting and its direction, materials, textures, exact colour shades "
+    "and background details, down to the small marks a close observer "
+    "would notice. Only concrete visual elements visible in the image.\n"
+    + _REGLE_SORTIE)
+
 
 def systeme_de_style(style):
     """Prompt système (anglais) du style demandé ; LlmError si inconnu."""

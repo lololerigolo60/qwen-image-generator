@@ -336,6 +336,17 @@ def test_systeme_description_existe():
     assert llm_local.SYSTEME_DESCRIPTION.endswith(llm_local._REGLE_SORTIE)
 
 
+def test_systeme_description_fin_exige_precision():
+    """Etape 41 : prompt système dédié du descripteur d'image ; il doit
+    insister sur la finesse (très précise, beaucoup de détails) et se
+    terminer par _REGLE_SORTIE comme tous les prompts système."""
+    import llm_local
+
+    assert len(llm_local.SYSTEME_DESCRIPTION_FIN) > 50
+    assert "precision" in llm_local.SYSTEME_DESCRIPTION_FIN.lower()
+    assert llm_local.SYSTEME_DESCRIPTION_FIN.endswith(llm_local._REGLE_SORTIE)
+
+
 def test_discuter_avec_images_ollama():
     """Format VERIFIE en live (RECHERCHE section 18) : le base64 brut des
     images voyage dans le message user ("images"), cote a cote du texte."""

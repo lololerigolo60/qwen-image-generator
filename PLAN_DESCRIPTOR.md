@@ -30,7 +30,7 @@
 
 ---
 
-### Tâche 1 : Logique du descripteur (LLM + file + consommateur)
+### Task 1 : Logique du descripteur (LLM + file + consommateur) — Etape 41
 
 **Files:**
 - Modify: `llm_local.py` (après SYSTEME_DESCRIPTION, ~L118)
@@ -378,7 +378,7 @@ git commit -m "Etape 41 : descripteur d'image (logique) : SYSTEME_DESCRIPTION_FI
 Co-Authored-By: Claude Code <noreply@anthropic.com>"
 ```
 
-### Tâche 2 : Widgets du bloc + documentation
+### Task 2 : Widgets du bloc + documentation — Etape 42
 
 **Files:**
 - Modify: `ui_generation.py` (import prompts_lib en tête ~L28 ; helper au niveau module ; bloc dans _construire_zone_generation entre texte_prompt (~L45) et le label « Prompt négatif » (~L47) ; méthode _choisir_image_descriptor)

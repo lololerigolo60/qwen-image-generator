@@ -420,6 +420,13 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
             self._afficher_apercu_llm(element[1], element[2],
                                       appliquer=self._appliquer_reecriture)
             self._statut("Prompteur IA : proposition prête.")
+        elif genre == "llm_descriptor":
+            # Etape 41 : descripteur d'image : le texte va dans la fenêtre
+            # de résultat sous le prompt (pas d'aperçu avant/après).
+            self._fin_llm()
+            self.zone_descriptor_resultat.delete("1.0", "end")
+            self.zone_descriptor_resultat.insert("1.0", element[1])
+            self._statut("Descripteur : description prête.")
         elif genre == "llm_erreur":
             # Critère T3.1 : message clair et PAS de fenêtre traceback -- le
             # reste de l'application n'est pas affecté.

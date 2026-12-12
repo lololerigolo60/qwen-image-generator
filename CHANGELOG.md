@@ -1515,3 +1515,22 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   (fonctions avancées, titre « étapes 12 à 40 ») ; 1 test nouveau
   (test_preset_comfy_21_libre) ; étape 39 (tâche 5 du plan, combinaison
   des analyses) REPORTÉE — non réalisée à la demande de l'utilisateur.
+- E41 (2026-12-12) : étape 41, descripteur d'image — LOGIQUE (plan
+  PLAN_DESCRIPTOR.md, design DESIGN_DESCRIPTOR.md) : nouvelle constante
+  `llm_local.SYSTEME_DESCRIPTION_FIN` (prompt système anglais dédié,
+  insistance sur la précision et le détail, terminée par _REGLE_SORTIE ;
+  SYSTEME_DESCRIPTION inchangée) ; `ui_prompteur.SENTINELLE_DESCRIPTOR`
+  (« (aucun) », entrée par défaut du menu) ; `_demarrer_descriptor`
+  (mêmes gardes que « Décrire » : image choisie, _occupe, _llm_occupe ;
+  sentinelle => prompt dédié, sinon mode résolu par clic via
+  prompts_lib.charger_modes, titre périmé => statut clair sans thread) ;
+  `_thread_descriptor` (calqué sur _thread_description, poste le nouveau
+  genre « llm_descriptor », VRAM libérée en finally) ;
+  `_copier_descriptor` (remplace texte_prompt + _sauver_config comme
+  « Appliquer » et le prompt négatif ; résultat vide => statut, rien
+  n'est écrasé) ; `_fin_llm` réactive bouton_descriptor ; consommateur
+  « llm_descriptor » dans `_traiter_element` (écriture directe dans la
+  fenêtre de résultat, pas d'aperçu avant/après) ; double
+  `_faux_app_llm_occupe` étendu (Ruling : + _thread_descriptor no-op).
+  9 tests nouveaux (1 llm_local + 8 ui) ; suite : `pytest -q` → 355/355 ;
+  widgets et docs à l'étape 42.

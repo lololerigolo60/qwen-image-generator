@@ -26,6 +26,10 @@ import prompts_lib
 
 from ui_widgets import _MenuDeroulant, _favori_choisi, _vue_favori
 
+# Etape 41 : entrée par défaut du menu du descripteur d'image ; associée
+# à llm_local.SYSTEME_DESCRIPTION_FIN (description fine dédiée).
+SENTINELLE_DESCRIPTOR = "(aucun)"
+
 
 class PrompteurMixin:
     """Methodes du prompteur LLM et de la bibliotheque, melees dans
@@ -555,6 +559,88 @@ class PrompteurMixin:
             if url is not None:
                 llm_local.liberer_memoire(url)  # best effort, ne lève jamais
 
+    def _demarrer_descriptor(self):
+        """Bouton « Décrire » du descripteur d'image (étape 41) : décrit
+        l'image choisie (fichier) avec le mode sélectionné comme angle de
+        description, ou avec le prompt de description fin par défaut.
+        Mêmes gardes que _demarrer_decrire ; le résultat passe par le
+        genre « llm_descriptor » (fenêtre dédiée, jamais d'écrasement
+        direct du prompt)."""
+        if not self._chemin_descriptor:
+            self._statut("Descripteur : choisissez d'abord une image.")
+            return
+        if self._occupe:
+            self._statut("Prompteur IA : opération en cours, réessayez après.")
+            return
+        if self._llm_occupe:
+            self._statut("Prompteur IA : opération déjà en cours.")
+            return
+        titre = self.option_mode_descriptor.get()
+        if titre == SENTINELLE_DESCRIPTOR:
+            systeme = llm_local.SYSTEME_DESCRIPTION_FIN
+        else:
+            mode = next((m for m in prompts_lib.charger_modes()
+                         if m["titre"] == titre), None)
+            if mode is None:
+                self._statut("Mode créatif introuvable : modes_prompts.json "
+                             "absent ou incomplet.")
+                return
+            systeme = mode["systeme"]
+        self._llm_occupe = True
+        self._etat_boutons(True)
+        self._annulation_llm.clear()
+        self.bouton_descriptor.configure(state="disabled")
+        self._statut(f"Descripteur : analyse « {titre} » (le premier appel "
+                     "peut charger le modèle vision, ~1 min)…")
+        threading.Thread(
+            target=self._thread_descriptor,
+            args=(self._chemin_descriptor,
+                  self._reglages.get("llm_serveur", ""), systeme),
+            daemon=True).start()
+
+    def _thread_descriptor(self, chemin, serveur="", systeme=""):
+        """Thread du descripteur (étape 41) : même pattern que
+        _thread_description (aucun widget lu, file uniquement, annulation
+        vérifiée, VRAM rendue en finally) mais poste « llm_descriptor »
+        (texte seul) : le résultat va dans la fenêtre dédiée du
+        descripteur, pas dans l'aperçu avant/après."""
+        url = None
+        try:
+            url = llm_local.resoudre_serveur(serveur, timeout=3)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            texte = llm_local.decrire_image(
+                chemin, url=url, annulation=self._annulation_llm,
+                systeme=systeme)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            self.file.put(("llm_descriptor", texte))
+        except llm_local.LlmAnnulee:
+            self.file.put(("llm_annule",))
+        except llm_local.LlmError as exc:
+            self.file.put(("llm_erreur", str(exc)))
+        finally:
+            if url is not None:
+                llm_local.liberer_memoire(url)  # best effort, ne lève jamais
+
+    def _copier_descriptor(self):
+        """Bouton « Copier dans le prompt » (étape 41) : remplace le prompt
+        par le résultat du descripteur (mêmes règles que « Appliquer » et
+        le prompt négatif : remplacement, prompt ré-éditable ensuite).
+        Résultat vide : statut, aucune écriture."""
+        texte = self.zone_descriptor_resultat.get("1.0", "end").strip()
+        if not texte:
+            self._statut("Descripteur : rien à copier, décrivez d'abord "
+                         "une image.")
+            return
+        self.texte_prompt.delete("1.0", "end")
+        self.texte_prompt.insert("1.0", texte)
+        self._sauver_config()
+        self._statut("Descripteur : résultat copié dans le prompt "
+                     "(champ précédent remplacé).")
+
     def _fin_llm(self):
         """Remet les boutons du prompteur à l'état normal (toujours appelé).
         Un seul message terminal par opération (l'état occupé partagé interdit
@@ -569,6 +655,7 @@ class PrompteurMixin:
         self.bouton_serie.configure(state="normal")
         self.bouton_mode_creatif.configure(state="normal")
         self.bouton_recrire.configure(state="normal")   # etape 38
+        self.bouton_descriptor.configure(state="normal")   # etape 41
 
     def _afficher_apercu_llm(self, avant, apres, appliquer=None):
         """Aperçu avant/après du prompteur avec bouton « Appliquer ».
