@@ -204,6 +204,12 @@ def valider(reglages: dict) -> dict:
 
 
 _CARACTERES_INTERDITS_WINDOWS = '\\/:*?"<>|'
+# Bug 12/12/2026 : les caracteres de controle (\n, \r, \t, NUL...) ne sont
+# pas « interdits Windows » au sens de la liste ci-dessus, mais cassent
+# open() (Errno 22) : un prompt multiligne ou une reponse LLM colleee
+# telle quelle peut en contenir. Traduits en « _ » comme les autres.
+_TABLE_SANS_CONTROLE = {i: "_" for i in range(32)}
+_TABLE_SANS_CONTROLE[127] = "_"
 _LONGUEUR_NOM_MAX = 120  # laisse de la marge dans le chemin (limite Windows : 260)
 
 
@@ -215,12 +221,14 @@ def nom_fichier(modele, horodatage, seed, prompt):
     si vide) — puis caracter interdits -> « _ », troncature, et retire
     espaces/points finaux (interdits par NTFS). Les placeholders inconnus
     sont laisses tels quels : le modele est au choix de l'utilisateur.
+    Correctif 12/12/2026 : les caracteres de controle le sont aussi.
     """
     nom = (modele.replace("{date}", horodatage[:10])
                   .replace("{seed}", str(seed))
                   .replace("{prompt10}", prompt[:10] if prompt else "sans-prompt"))
     for interdit in _CARACTERES_INTERDITS_WINDOWS:
         nom = nom.replace(interdit, "_")
+    nom = nom.translate(_TABLE_SANS_CONTROLE)
     return nom[:_LONGUEUR_NOM_MAX].rstrip(" .")
 
 

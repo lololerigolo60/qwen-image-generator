@@ -109,6 +109,18 @@ def test_nom_fichier_sur_pour_windows():
     assert point == "2026-12-07_fin"  # point final retire
 
 
+def test_nom_fichier_caracteres_de_controle_remplaces():
+    """Bug 12/12/2026 (production, traceback utilisateur) : un prompt dont
+    les 10 premiers caracteres contiennent un saut de ligne (reponse LLM
+    collee telle quelle, ex. JSON en tete ; un prompt multiligne banal
+    suffit) gardait le « \\n » dans le nom -> OSError Errno 22 a
+    l'ouverture du PNG. Les caracteres de controle doivent devenir « _ »,
+    comme les caracteres interdits Windows."""
+    nom = configuration.nom_fichier("{seed}_{prompt10}",
+                                    "2026-12-12_101112", 42, 'a\nb"c')
+    assert nom == "42_a_b_c"
+
+
 def test_aller_retour_conserve_nom_modele_et_sous_dossier(tmp_path):
     """T1.4 : les cles nom_modele / sous_dossier_par_jour survivent a un
     aller-retour sauver -> charger ; defauts conformes au plan."""

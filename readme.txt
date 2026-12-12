@@ -321,7 +321,7 @@ fois, generation coupée pendant l'operation, annulation possible.
   apercu intermediere, repli anti-OOM, Édition, comparateur, planche,
   vision locale, wildcards, série LLM, CLI, API, dossier surveille,
   clavier, tags, modes créatifs ComfyUI, réécriture i2i, descripteur
-  d'image) sont verifiees par tests (doubles, 367 au total) mais PAS par
+  d'image) sont verifiees par tests (doubles, 368 au total) mais PAS par
   generation reelle :
   session de test manuel a faire.
 - L'estimation de VRAM est un calibrage par exces (7,0 Go/Mpx), pas une

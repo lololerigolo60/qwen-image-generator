@@ -1604,3 +1604,20 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   pyflakes : 2 avis preexistants (tests/test_ui.py, import
   SimpleNamespace inutilise) laisses tels quels ;
   suite : `pytest -q` -> 367/367.
+- E45 (2026-12-12) : correctif suite a une erreur de production signalee
+  par l'utilisateur (traceback) : OSError Errno 22 a l'ouverture du PNG
+  pendant la sauvegarde, nom de fichier « 2026-12-12_197239889_{\n  _SUBJE.png ».
+  Cause racine : configuration.nom_fichier ne remplaçait que les
+  caractères interdits Windows « \/:*?"<>| » ; les CARACTERES DE CONTROLE
+  (saut de ligne etc.) passaient tels quels dans {prompt10} (le prompt
+  venait d'une sortie LLM collée telle quelle, entamée par du JSON — ou,
+  plus simplement, d'un prompt multiligne) et open() Windows refuse un
+  « \n » dans un nom. Correctif racine dans la fonction pure partagée
+  (ui_galerie ET cli en bénéficient) : table str.translate des 33
+  caractères de contrôle (0-31, 127) vers « _ », appliquée avant
+  troncature ; docstring mise a jour. 1 test nouveau
+  (test_nom_fichier_caracteres_de_controle_remplaces, RED observe avec
+  « 42_a\nb_c » avant correctif) ; documentation readme.txt (décompte
+  367 -> 368) ; la ligne « 327 au total » du README.md n'est PAS touchée
+  : minor différé M4, décision utilisateur ; pyflakes : rien sur les
+  fichiers touchés ; suite : `pytest -q` -> 368/368.
