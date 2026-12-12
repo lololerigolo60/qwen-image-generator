@@ -1756,3 +1756,45 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
   dans l'application en marche (simpledialog est une fenêtre Tk native,
   exercée ici uniquement via monkeypatch) : session de test manuel,
   étape 34.
+
+## §32 — Etape 33 : Documentation (12/12/2026)
+
+### Arbitrages
+
+- Source unique des faits : chaque fonction documentée est reprise des
+  entrées CHANGELOG E10 à E32 (jamais du libellé du plan seul), et les
+  chiffres cités vérifiés dans le code avant d'etre écrits :
+  SEUIL_HAUTE_RES_PX = 2_000_000 (moteur.py:179),
+  SEUIL_CONFIRMATION_LOT = 200 (file_travaux.py:173), "apercu_tous_n_pas"
+  défaut 5 plage 0-50 (configuration.py:46), _K_PAR_MPX = 7.0
+  (moteur.py:82), diffusers 0.43.0 installé (importlib.metadata, déjà
+  constaté en E9).
+- readme.txt réécrit en entier plutot que retouché section par section :
+  l'insertion de 5 nouvelles sections imposait une renumérotation de
+  toute facon ; style (mix accentué/ASCII) conservé et texte existant
+  repris tel quel là où il reste vrai.
+- README.md gardé court (page de front) : une section « Fonctions
+  avancées » résume en un paragraphe et renvoie à readme.txt. Deux claims
+  devenues faux corrigés : « code diffusers v0.41.0+ » -> v0.43.0 (la
+  version installée, vérifiée) ; « téléchargement non effectué /
+  génération réelle jamais exécutée » -> une génération réelle a validé
+  la chaîne le 12/11 (E4), le reste non vérifié en réel (E12 :
+  K_PAR_MPX est un calibrage par exces). Le paragraphe quantisation est
+  conservé tel quel : toujours vrai (cle "quantisation" dans
+  configuration.py et moteur.py, sonde 2 steps historique).
+- La rotation d'erreurs.log (1 Mo, §17 du readme.txt) est sourcée de la
+  vérification E7/D9 existante, pas re-testée.
+
+### Test
+
+- Étape sans code : la gate commune est quand même repassée (règle du
+  plan) : py_compile 0, pyflakes uniquement les 2 avis préexistants
+  (moteur.py:1060, moteur.py:1389), pytest 327 passed (inchangé, comme
+  attendu pour une étape docs).
+
+### Non vérifié
+
+- Rien de nouveau : la doc décrit l'existant ; la validation manuelle des
+  fonctions réelles (génération 1024/2048, offload, LoRA turbo,
+  annulation, redémarrage en file, Édition, aperçu, meilleur de N,
+  dépôt entree/, touches réelles, dialogue tags) reste l'étape 34.

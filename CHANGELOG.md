@@ -1416,3 +1416,26 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   (2 avis préexistants moteur.py). Documentation : RECHERCHE.md §31.
   NON VERIFIE : menu clic droit et dialogue réellement ouverts à la
   souris dans l'application en marche (session manuelle, étape 34).
+- E33 (2026-12-12) : étape 33, documentation. readme.txt réécrit en
+  entier (date 8 -> 12 decembre 2026) : sections 1 a 10 enrichies
+  (estimation VRAM + repli anti-OOM + aperçu intermédiaire en §1, tags et
+  menu clic droit en §5, wildcards/corpus et dossier surveillé entree/ en
+  §6, série cohérente en §9) et 5 nouvelles sections créées avec
+  renumérotation (11 Édition/Variation, 12 outils galerie, 13 vision
+  locale, 14 modes headless CLI/API/client_demo, 15 raccourcis clavier ;
+  16-19 = téléchargement/lancement/licence/limites) ; limites §19
+  actualisées (1 seule vraie génération validée le 12/11, le reste couvert
+  par 327 tests en doubles). Chaque fonction documentée est sourcée des
+  entrées E10 à E32 et les chiffres cités vérifiés dans le code
+  (SEUIL_HAUTE_RES_PX = 2 MP, SEUIL_CONFIRMATION_LOT = 200,
+  apercu_tous_n_pas défaut 5 plage 0-50, _K_PAR_MPX = 7.0, diffusers
+  0.43.0 installé). README.md : section « Fonctions avancées (étapes 12 à
+  32) » résumant et renvoyant à readme.txt ; « Non testé / limites »
+  corrigé (version diffusers annoncée « v0.41.0+ » -> v0.43.0 version
+  installée ; la génération réelle a eu lieu le 12/11, donc le claim
+  « jamais exécutée » est remplacé par l'état réel) ; paragraphe
+  quantisation conservé tel quel (toujours vrai). Aucun .py touché : gate
+  repassée quand même (py_compile 0, pyflakes 2 avis préexistants,
+  pytest 327 passed, inchangé). Documentation : cette entrée +
+  RECHERCHE.md §32. Pas de point NON VERIFIE (la doc décrit l'existant ;
+  la validation manuelle reste l'étape 34).

@@ -55,12 +55,26 @@ Le bouton « Libérer la mémoire » relâche la VRAM (le modèle se recharge à
 Poids `Qwen/Qwen-Image-2.1` sous licence **qwen-research : usage recherche uniquement, pas d'usage
 commercial**. (Le code de l'application lui-même n'a pas de licence définie.)
 
+## Fonctions avancées (étapes 12 à 32)
+
+Détail complet dans `readme.txt`. Ajouts : estimation de VRAM avant génération et repli anti-OOM
+(tiling forcé, decodage séparé) ; aperçu intermédiaire pendant la génération ; onglet « Édition »
+(1 à 3 images de référence + instruction, métadonnées « references » gravées pour rejouer) et
+bouton « Variation » ; comparateur A/B et planche contact (ZIP) ; vision locale (Ollama) :
+« Décrire », « meilleur de N » (juge qui note puis marque les k mieux notées) et vérification du
+texte des affiches avec relance ; wildcards `__nom__` / `__corpus:fichier__` et dossier surveillé
+`entree\` ; série cohérente de prompts par LLM ; raccourcis clavier (Ctrl+Entrée, Échap,
+navigation dans les menus) ; tags d'images ; CLI headless (`cli.py`) ; API HTTP locale
+(`serveur.py`, 127.0.0.1, jeton) avec client de démonstration (`client_demo.py`).
+
 ## Non testé / limites
 
-- La génération réelle **n'a pas été exécutée** pendant le développement (téléchargement des
-  ~31 Go non effectué) : temps par image, VRAM au pic et comportement de l'offload restent à
-  confirmer au 1er run ; les temps/résolutions cités viennent de la doc officielle Qwen et du
-  code `diffusers` v0.41.0+ (vérifié par relecture code/API, pas par exécution).
+- Les temps/résolutions cités viennent de la doc officielle Qwen et du code `diffusers` v0.43.0
+  (version installée ; vérifié par relecture code/API, pas par exécution).
+- Une seule génération réelle a validé la chaîne complète (2026-12-11, 1024, sans erreur) ; les
+  fonctions listées ci-dessus sont couvertes par les tests (doubles, 327 au total) mais **pas
+  par génération réelle** : session de test manuel à faire (étape 34). L'estimation de VRAM est
+  un calibrage par exces (7,0 Go/Mpx), à retalonner après des générations réelles.
 - La quantisation native fp4/fp8 du transformer est implantée (menu « Quantisation » dans
   l'onglet Paramètres, fichiers ComfyUI uniques ; fp4 exige un GPU Blackwell RTX 50xx, repli
   bf16 automatique sinon). Emprise VRAM visée : ~6.6 GiB en fp8 et ~3.3 GiB en fp4 contre
