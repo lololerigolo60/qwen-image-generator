@@ -631,7 +631,7 @@ class GenerationMixin:
             chemins = self._sauver_images(resultat, r, images_ref)
             self._meilleur_de_n(chemins, r)  # Etape 22 : meilleur de N
             self.file.put(("fin", resultat.images, chemins, r,
-                           resultat.seeds))
+                           resultat.duree_s, resultat.seeds))
         except Exception as exc:  # exceptions moteur et inattendues, en file
             self.file.put(("erreur", exc))
 

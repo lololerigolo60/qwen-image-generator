@@ -1602,8 +1602,16 @@ class Moteur:
             .to(latents.device, latents.dtype)
         )
         latents = latents * latents_std + latents_mean
+        # no_grad OBLIGATOIRE : ce décodage a lieu HORS du @torch.no_grad()
+        # du pipeline (le pipeline rend des latents ; le décodage est séparé,
+        # étape 10) et les poids du VAE chargé par from_pretrained gardent
+        # requires_grad=True (diffusers 0.43.0 ne les désactive pas) : sans
+        # ceci, decode() rend un tenseur à grad et le postprocess diffusers
+        # (.numpy()) plante « Can't call numpy() on Tensor that requires
+        # grad » (crash constaté en production le 12/12, erreurs.log).
         try:
-            image = vae.decode(latents, return_dict=False)[0][:, :, 0]
+            with torch.no_grad():
+                image = vae.decode(latents, return_dict=False)[0][:, :, 0]
         except torch.cuda.OutOfMemoryError:
             print("[moteur] OOM pendant le décodage VAE : repli (tiling + "
                   "libération des réserves CUDA), re-décodage SEUL (les "
@@ -1612,7 +1620,8 @@ class Moteur:
                 torch.cuda.empty_cache()
             if hasattr(vae, "enable_tiling"):
                 vae.enable_tiling()
-            image = vae.decode(latents, return_dict=False)[0][:, :, 0]
+            with torch.no_grad():
+                image = vae.decode(latents, return_dict=False)[0][:, :, 0]
         return pipe.image_processor.postprocess(image, output_type="pil")
 
     def _generer(self, prompt, prompt_negatif, largeur, hauteur, steps, cfg,

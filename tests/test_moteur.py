@@ -410,6 +410,47 @@ def test_generer_oom_au_decodage_ne_refait_pas_les_steps():
     assert pipe.derniers_kwargs["output_type"] == "latent"
 
 
+class FauxVAEParametre(FauxVAE):
+    """VAE imitant le comportement diffusers : les poids chargés par
+    from_pretrained gardent requires_grad=True (vérifié dans l'installe
+    0.43.0 : aucun requires_grad_(False) dans le chemin de chargement), donc
+    un décodage à grad ouvert rend des tenseurs exigeant le grad."""
+
+    def __init__(self):
+        super().__init__()
+        self.poids = torch.nn.Parameter(torch.ones(1))
+
+    def decode(self, latents, return_dict=False):
+        self.decode_attempts += 1
+        return [latents * self.poids]
+
+
+def test_decoder_latents_vraie_vae_avec_parametres_grad():
+    """Régression 12/12 (crash dans erreurs.log) : le décodage FINAL a lieu
+    HORS du @torch.no_grad() du pipeline (décodage séparé, étape 10). Le VAE
+    réel chargé par from_pretrained a des poids requires_grad=True : sans
+    enveloppe no_grad, vae.decode rend un tenseur à grad et le postprocess
+    diffusers (.numpy(), image_processor.py:204) plante sur « Can't call
+    numpy() on Tensor that requires grad ». Les APERÇUS, décodés dans le
+    callback (donc sous no_grad), passaient : seuls la miniature « bruit »
+    et le crash final correspondaient à ce chemin."""
+    from types import SimpleNamespace
+
+    m = moteur.Moteur({})
+    vae = FauxVAEParametre()
+    pipe = FakePipeline(vae=vae)
+    # postprocess imite le réel : .numpy() sur le tenseur décodé.
+    pipe.image_processor = SimpleNamespace(
+        postprocess=lambda image, output_type:
+            image.cpu().permute(0, 2, 3, 1).float().numpy())
+    m._pipe = pipe
+
+    images = m._decoder_latents(torch.zeros(1, 16, 16),
+                                {"height": 64, "width": 64})
+
+    assert len(images) == 1
+
+
 def test_sauver_images_grave_la_seed_reelle(tmp_path):
     """D5 : le PNG et le JSON portent la seed REELLE utilisee (jamais -1) ;
     la seed demandee (-1 = aleatoire) est conservee a cote."""

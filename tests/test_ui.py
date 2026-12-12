@@ -1435,3 +1435,61 @@ def test_galerie_filtre_tag_et_dialogue_tags(monkeypatch, tmp_path):
         assert any("Tags" in s for s in statuts)
     finally:
         app.destroy()
+
+
+# ------------------------- contrat du message « fin » producteur/consommateur
+
+def test_message_fin_duree_et_seeds_producteur_consommateur():
+    """Régression 12/12 (TypeError dans le callback Tk) : l'étape 16
+    (d015a57) avait fait perdre resultat.duree_s du message « fin » mis en
+    file par _thread_generation. _terminer_generation recevait alors la
+    liste des seeds là où la durée était attendue : crash du format
+    {duree:.1f} dans le f-string, « copier la seed » restait périmé
+    (seeds=None) et _fin_operation ne s'exécutait jamais. Le contrat
+    producteur/consommateur est testé de bout en bout ici."""
+    import queue
+    from types import SimpleNamespace
+
+    import moteur
+    import ui
+    from ui_generation import GenerationMixin
+
+    file = queue.Queue()
+    app = SimpleNamespace(
+        file=file,
+        moteur=SimpleNamespace(
+            est_charge=lambda: True,
+            doit_recharger=lambda r: False,
+            generer=lambda **kw: moteur.ResultatGeneration(
+                images=["img"], seeds=[4242], duree_s=12.5,
+                seed_demandee=-1)),
+        _liberer_vram_llm=lambda r: None,
+        _envoyer_apercu=lambda *a, **k: None,
+        _sauver_images=lambda res, r, ref=None: ["a.png"],
+        _meilleur_de_n=lambda chemins, r: None,
+        _verifier_texte_et_relancer=lambda res, r, kw: res,
+    )
+    reglages = {"prompt": "p", "prompt_negatif": "", "largeur": 64,
+                "hauteur": 64, "steps": 1, "cfg": 1.0, "seed": -1,
+                "nombre_images": 1, "dossier_sortie": "sorties"}
+
+    GenerationMixin._thread_generation(app, reglages, False)
+
+    elements = []
+    while not file.empty():
+        elements.append(file.get_nowait())
+    assert [e[0] for e in elements] == ["fin"]
+    fin = elements[0]
+    # Producteur : « fin » porte (images, chemins, reglages, duree, seeds).
+    assert fin[1:] == (["img"], ["a.png"], reglages, 12.5, [4242])
+
+    # Consommateur : _terminer_generation reçoit exactement cet élément et
+    # formate la durée, met à jour la seed et le statut sans TypeError.
+    statuts = []
+    cote = SimpleNamespace(
+        _afficher_apercu=lambda img: None,
+        _rafraichir_galerie=lambda: None,
+        _fin_operation=statuts.append)
+    ui.GalerieMixin._terminer_generation(cote, *fin[1:])
+    assert "12.5s" in statuts[0]
+    assert cote._derniere_seed == 4242
