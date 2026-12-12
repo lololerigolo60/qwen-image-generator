@@ -1395,3 +1395,24 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   RECHERCHE.md §30. NON VERIFIE : touches réellement pressées dans
   l'application en marche (session manuelle, étape 34) ; interaction
   Échap / Ctrl+Entrée avec les menus natifs CTkOptionMenu non testée.
+- E32 (2026-12-12) : étape 32, tags et collections. La clé `tags`
+  existait déjà dans les entrées de `index.jsonl` (posée à [] par
+  ajouter()/reconstruire()) mais n'était ni migrée ni exploitée.
+  Migration DOUCE des anciennes lignes : `_tags_valides()` normalise la
+  valeur à la LECTURE dans `_entries()` (liste de chaînes non vides,
+  doublons retirés, éléments non chaînes convertis ; toute autre forme
+  vaut []) ; le fichier brut n'est pas réécrit par la simple lecture,
+  la prochaine écriture habituelle grave les formes propres. Filtre
+  dans l'historique : `lister(tag=...)` (correspondance exacte,
+  insensible à la casse) + champ « tag… » dans la barre de recherche de
+  la galerie (Entrée = rafraîchir, même motif que la recherche texte) ;
+  les tags d'une image s'affichent au survol. Saisie : clic droit sur
+  une image > « Tags : définir… », dialogue pré-rempli avec les tags
+  courants (séparateurs : virgules), la liste est remplacée ;
+  `historique.definir_tags()` reprend le pattern de `basculer_favori()`.
+  Tests : 4 nouveaux (migration douce, filtre tag et definir_tags dans
+  tests/test_historique.py ; filtre galerie + dialogue monkeypatché
+  dans tests/test_ui.py) = 327 passed ; gate : py_compile 0, pyflakes
+  (2 avis préexistants moteur.py). Documentation : RECHERCHE.md §31.
+  NON VERIFIE : menu clic droit et dialogue réellement ouverts à la
+  souris dans l'application en marche (session manuelle, étape 34).

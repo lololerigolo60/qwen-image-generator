@@ -225,3 +225,65 @@ def test_duree_moyenne_ramenee_par_image():
     ]
     # (40/4 + 10/1 + 10/1) / 3 = 10.0 (au lieu de 20.0 sans la division).
     assert historique.duree_moyenne(entrees, 1024, 1024, 20, "cpu") == 10.0
+
+
+# -- Etape 32 : tags (migration douce, filtre, definir_tags) --------------
+
+def _ecrire_index_brut(dossier, lignes):
+    with open(os.path.join(str(dossier), "index.jsonl"), "w", encoding="utf-8") as f:
+        for l in lignes:
+            f.write(json.dumps(l, ensure_ascii=False) + "\n")
+
+
+def test_migration_douce_anciennes_lignes(tmp_path):
+    """Anciennes lignes (cle tags absente, mauvais type, elements sales) :
+    normalisees en LECTURE sans reecriter le fichier (migration douce) ; la
+    prochaine ecriture habituelle grave les formes propres."""
+    # chemins ABSOLUS : _normaliser() compare des chemins absolus.
+    _ecrire_index_brut(tmp_path, [
+        {"chemin": str(tmp_path / "a.png"), "date": "2026-12-01T10:00:00"},
+        {"chemin": str(tmp_path / "b.png"), "date": "2026-12-02T10:00:00",
+         "tags": "chat"},                                             # chaine
+        {"chemin": str(tmp_path / "c.png"), "date": "2026-12-03T10:00:00",
+         "tags": [" x ", "x", "", 5]},                                # elements sales
+    ])
+    h = historique.Historique(str(tmp_path))
+    par = {os.path.basename(e["chemin"]): e for e in h.lister()}
+    assert par["a.png"]["tags"] == []
+    assert par["b.png"]["tags"] == []
+    assert par["c.png"]["tags"] == ["x", "5"]  # 5 converti, doublon vide
+    # lecture seule : le fichier brut n'est pas reecrit (migration douce)
+    brut = (tmp_path / "index.jsonl").read_text(encoding="utf-8")
+    assert '"tags": "chat"' in brut
+    # une ecriture ultérieure (ici un favori) grave les formes normalisees
+    h.basculer_favori(str(tmp_path / "a.png"))
+    assert [e["tags"] for e in _lignes_index(tmp_path)] == [[], [], ["x", "5"]]
+
+
+def test_lister_filtre_tag(tmp_path):
+    """lister(tag=...) : correspondance exacte, insensible a la casse ;
+    filtre vide = pas de filtre."""
+    h = historique.Historique(str(tmp_path))
+    a = _ecrire_png(tmp_path / "a.png", META)
+    b = _ecrire_png(tmp_path / "b.png", META, couleur=(1, 2, 3, 255))
+    h.ajouter({"chemin": a, "reglages": {}, "tags": ["chat", "animal"],
+               "date": "2026-12-01T10:00:00"})
+    h.ajouter({"chemin": b, "reglages": {}, "tags": ["chien"],
+               "date": "2026-12-02T10:00:00"})
+    assert [os.path.basename(e["chemin"])
+            for e in h.lister(tag="Chat")] == ["a.png"]
+    assert [os.path.basename(e["chemin"])
+            for e in h.lister(tag="")] == ["b.png", "a.png"]
+
+
+def test_definir_tags(tmp_path):
+    """definir_tags() : fixe (et normalise) les tags d'une entree, persistes
+    ; chemin inconnu de l'index -> None."""
+    png = _ecrire_png(tmp_path / "a.png", META)
+    h = historique.Historique(str(tmp_path))
+    h.ajouter({"chemin": png, "reglages": {}})
+
+    assert h.definir_tags(png, [" chat ", "chat", "", "animal"]) == ["chat", "animal"]
+    assert historique.Historique(str(tmp_path)).lister()[0]["tags"] == ["chat", "animal"]
+    assert h.definir_tags(png, []) == []  # remise a zero
+    assert h.definir_tags(str(tmp_path / "inconnu.png"), ["x"]) is None

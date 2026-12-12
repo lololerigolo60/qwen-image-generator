@@ -23,6 +23,23 @@ def _normaliser(chemin):
     return os.path.normcase(os.path.abspath(chemin))
 
 
+def _tags_valides(valeur):
+    """Etape 32 : forme propre d'une valeur `tags` d'entree : liste de chaines
+    non vides, sans doublon (comparaison insensible a la casse). Toute autre
+    forme (absente, chaine, nombre, ...) vaut [] ; les elements non chaines
+    sont convertis en chaine. Utilisee pour la migration douce des anciennes
+    lignes (a la lecture) et pour normaliser definir_tags()."""
+    if not isinstance(valeur, list):
+        return []
+    tags, vus = [], set()
+    for t in valeur:
+        t = str(t).strip()
+        if t and t.casefold() not in vus:
+            vus.add(t.casefold())
+            tags.append(t)
+    return tags
+
+
 def lire_meta(chemin):
     """Metadonnees d'un PNG : .json lateral si present et valide, sinon
     chunks tEXt (valeurs alors des chaines : reconverties ici).
@@ -120,12 +137,20 @@ class Historique:
             return self.reconstruire()
         try:
             with open(self._chemin_index, encoding="utf-8") as f:
-                return [json.loads(l) for l in f if l.strip()]
+                entrees = [json.loads(l) for l in f if l.strip()]
         except (OSError, ValueError):
             return self.reconstruire()  # index corrompu : on repart des PNG
+        # Etape 32 : migration DOUCE des anciennes lignes (cle tags absente ou
+        # de mauvais type) : normalisees en memoire, le fichier n'est reecrit
+        # qu'a la prochaine ecriture habituelle (ajouter/favori/tags...).
+        for e in entrees:
+            e["tags"] = _tags_valides(e.get("tags"))
+        return entrees
 
-    def lister(self, texte="", favoris=False, ordre="desc"):
-        """Entrees triees par date ; filtres : prompt (texte) et favoris.
+    def lister(self, texte="", favoris=False, ordre="desc", tag=""):
+        """Entrees triees par date ; filtres : prompt (texte), favoris et
+        tag (etape 32 : correspondance EXACTE d'un tag, insensible a la
+        casse ; tag vide = pas de filtre).
 
         Ruling CHANGELOG T1.1 : parametres nommes d'apres les filtres reels
         attendus en T1.3 (recherche texte, favoris) au lieu de (filtre, tri).
@@ -137,6 +162,11 @@ class Historique:
                        str(e.get("reglages", {}).get("prompt", "")).casefold()]
         if favoris:
             entrees = [e for e in entrees if e.get("favori")]
+        if tag:
+            motive = tag.casefold()
+            entrees = [e for e in entrees
+                       if any(motive == str(t).casefold()
+                              for t in e.get("tags", []))]
         return sorted(entrees, key=lambda e: e.get("date", ""),
                       reverse=ordre != "asc")
 
@@ -177,6 +207,21 @@ class Historique:
             if _normaliser(e.get("chemin", "")) == cible:
                 e["favori"] = not e.get("favori", False)
                 trouve = e["favori"]
+        if trouve is not None:
+            self._ecrire_index(entrees)
+        return trouve
+
+    def definir_tags(self, chemin, tags):
+        """Etape 32 : remplace la liste de tags d'une entree (normalisee par
+        _tags_valides) ; renvoie la liste ecrite, None si le chemin est
+        inconnu de l'index."""
+        cible = _normaliser(chemin)
+        entrees = self._entries()
+        trouve = None
+        for e in entrees:
+            if _normaliser(e.get("chemin", "")) == cible:
+                e["tags"] = _tags_valides(tags)
+                trouve = e["tags"]
         if trouve is not None:
             self._ecrire_index(entrees)
         return trouve

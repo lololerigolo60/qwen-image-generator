@@ -12,7 +12,7 @@ import hashlib
 import json
 import os
 from datetime import datetime
-from tkinter import Menu, filedialog
+from tkinter import Menu, filedialog, simpledialog
 
 try:
     import customtkinter as ctk
@@ -108,7 +108,7 @@ class GalerieMixin:
         # weight=8 : l'aperçu capte l'essentiel de la hauteur disponible.
         droite.grid_rowconfigure(0, weight=8)
         droite.grid_rowconfigure(1, weight=0)  # libellé galerie : hauteur fixe
-        droite.grid_rowconfigure(2, weight=0)  # barre recherche / favoris
+        droite.grid_rowconfigure(2, weight=0)  # barre recherche / tag / favoris
         droite.grid_rowconfigure(3, weight=1)  # galerie (l'aperçu prime)
         droite.grid_columnconfigure(0, weight=1)
         self.zone_apercu = ctk.CTkFrame(droite, fg_color="#212126", height=200)
@@ -127,8 +127,12 @@ class GalerieMixin:
             barre, placeholder_text="rechercher dans les prompts…")
         self.champ_recherche.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         self.champ_recherche.bind("<Return>", lambda _e: self._rafraichir_galerie())
+        # Etape 32 : filtre par tag (correspondance exacte, cf. historique.py).
+        self.champ_tag = ctk.CTkEntry(barre, placeholder_text="tag…")
+        self.champ_tag.grid(row=0, column=1, padx=(0, 6))
+        self.champ_tag.bind("<Return>", lambda _e: self._rafraichir_galerie())
         self.case_favoris = ctk.CTkCheckBox(barre, text="favoris")
-        self.case_favoris.grid(row=0, column=1)
+        self.case_favoris.grid(row=0, column=2)
         self.case_favoris.configure(command=self._rafraichir_galerie)
         self.galerie = ctk.CTkScrollableFrame(droite, fg_color="transparent")
         self.galerie.grid(row=3, column=0, sticky="nsew", padx=4, pady=4)
@@ -314,14 +318,15 @@ class GalerieMixin:
     # ------------------------------------------------- T1.3 : galerie persistante
 
     def _rafraichir_galerie(self):
-        """Relit l'index historique (filtres texte + favoris) et réaffiche la
+        """Relit l'index historique (filtres texte + tag + favoris) et réaffiche la
         galerie par lots. Les miniatures sont ouvertes AU LOT AFFICHE, jamais
         en masse au demarrage (critere T1.3)."""
         dossier = self._reglages.get("dossier_sortie")
         self._entrees_galerie = (
             historique.Historique(dossier).lister(
                 texte=self.champ_recherche.get().strip(),
-                favoris=bool(self.case_favoris.get()))
+                favoris=bool(self.case_favoris.get()),
+                tag=self.champ_tag.get().strip())
             if dossier else [])
         self._lot_affiche = 0
         self._vider_galerie()
@@ -390,6 +395,9 @@ class GalerieMixin:
             menu = Menu(self, tearoff=0)
             menu.add_command(label="Inclure / retirer de la planche",
                              command=lambda: self._basculer_planche(c))
+            # Etape 32 : editer les tags de l'image (filtre galerie).
+            menu.add_command(label="Tags : définir…",
+                             command=lambda: self._definir_tags(c))
             menu.add_command(label="Supprimer (corbeille)",
                              command=lambda: self._supprimer_galerie(c))
             menu.tk_popup(event.x_root, event.y_root)
@@ -411,11 +419,37 @@ class GalerieMixin:
             self._statut(f"Image illisible : {chemin}")
 
     def _survol_galerie(self, entree):
-        """Survol : resume des reglages dans la barre de statut. Infobulle
-        native absente de customtkinter 6.0.0 (pas de CTkToolTip)."""
+        """Survol : resume des reglages dans la barre de statut (tags si
+        present, etape 32). Infobulle native absente de customtkinter
+        6.0.0 (pas de CTkToolTip)."""
         r = entree.get("reglages", {})
-        self._statut(f"{r.get('prompt') or '(sans prompt)'} | "
-                     f"seed {entree.get('seed')} | {entree.get('date', '')}")
+        texte = (f"{r.get('prompt') or '(sans prompt)'} | "
+                 f"seed {entree.get('seed')} | {entree.get('date', '')}")
+        if entree.get("tags"):
+            texte += " | tags : " + ", ".join(entree["tags"])
+        self._statut(texte)
+
+    def _definir_tags(self, chemin):
+        """Clic droit > « Tags : définir… » (etape 32) : saisie separée par
+        des virgules, PRE-REMPLIE avec les tags courants ; la liste est
+        remplacee (normalisation cote historique.definir_tags)."""
+        actuel = ""
+        cible = historique._normaliser(chemin)
+        for e in self._entrees_galerie:
+            if historique._normaliser(e.get("chemin", "")) == cible:
+                actuel = ", ".join(e.get("tags", []))
+                break
+        brut = simpledialog.askstring(
+            "Tags", "Tags de l'image (séparés par des virgules) :",
+            parent=self, initialvalue=actuel)
+        if brut is None:
+            return  # dialogue annule : rien ne change
+        tags = [t.strip() for t in brut.split(",")]
+        hist = historique.Historique(self._reglages["dossier_sortie"])
+        ecrits = hist.definir_tags(chemin, tags)
+        if ecrits is not None:
+            self._statut(f"Tags mis à jour : {', '.join(ecrits) or '(aucun)'}")
+        self._rafraichir_galerie()
 
     def _supprimer_galerie(self, chemin):
         """Clic droit > Supprimer : PNG + .json + miniature vers la corbeille

@@ -1379,3 +1379,59 @@ def test_variation_ajoute_une_reference_et_bascule_onglet(tmp_path):
         assert len(app._images_edition) == 1
     finally:
         app.destroy()
+
+
+# ------------------------- Etape 32 : tags (filtre galerie + dialogue)
+
+def test_galerie_filtre_tag_et_dialogue_tags(monkeypatch, tmp_path):
+    """Le champ « tag… » est passe a lister() par _rafraichir_galerie ;
+    « Tags : définir… » remplace les tags via un dialogue (prefill des tags
+    courants) ; annuler le dialogue ne change rien."""
+    import ui
+    import ui_galerie
+    import historique
+    from PIL import Image
+
+    app = ui.Application()
+    statuts = []
+    monkeypatch.setattr(app, "_statut", statuts.append)
+    try:
+        png_a = tmp_path / "a.png"
+        png_b = tmp_path / "b.png"
+        Image.new("RGBA", (8, 8), "red").save(png_a)
+        Image.new("RGBA", (8, 8), "blue").save(png_b)
+        app._reglages["dossier_sortie"] = str(tmp_path)
+        h = historique.Historique(str(tmp_path))
+        h.ajouter({"chemin": str(png_a), "reglages": {"prompt": "a"},
+                   "tags": ["chat"], "date": "2026-12-01T10:00:00"})
+        h.ajouter({"chemin": str(png_b), "reglages": {"prompt": "b"},
+                   "tags": ["chien"], "date": "2026-12-02T10:00:00"})
+
+        app.champ_tag.insert(0, "chat")
+        app._rafraichir_galerie()
+        assert [e["chemin"] for e in app._entrees_galerie] == [str(png_a)]
+        app.champ_tag.delete(0, "end")
+        app._rafraichir_galerie()
+        assert len(app._entrees_galerie) == 2
+
+        chemin = str(png_a)
+        app._entrees_galerie = [{"chemin": chemin, "tags": ["chat"]}]
+        captures = {}
+
+        def faux_askstring(*_a, **k):
+            captures.update(k)
+            return None  # dialogue annule
+        monkeypatch.setattr(ui_galerie.simpledialog, "askstring", faux_askstring)
+        app._definir_tags(chemin)
+        assert "chat" in captures.get("initialvalue", "")  # prefill des tags
+        assert h.lister(tag="chat")[0]["chemin"] == chemin  # inchangé
+
+        captures.clear()
+        monkeypatch.setattr(ui_galerie.simpledialog, "askstring",
+                            lambda *_a, **_k: " animal ")  # remplace tout
+        app._definir_tags(chemin)
+        assert h.lister(tag="animal")[0]["chemin"] == chemin
+        assert h.lister(tag="chat") == []  # l'ancienne liste est remplacee
+        assert any("Tags" in s for s in statuts)
+    finally:
+        app.destroy()

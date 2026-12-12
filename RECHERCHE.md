@@ -1694,3 +1694,65 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 - Interaction Échap / Ctrl+Entrée avec les menus natifs
   CTkOptionMenu et avec la zone de texte (les flèches déplacent aussi
   le curseur de saisie : le menu est modal, cas marginal) : non testé.
+
+## §31 — Etape 32 : Tags et collections (12/12/2026)
+
+### Arbitrages
+
+- Constat : la clé `tags` était déjà posée (valeur [] par ajouter() et
+  _entree_depuis_png) mais jamais lue ni saisie par l'UI. L'étape
+  ajoute la migration douce, le filtre et la saisie, rien de plus.
+- Migration DOUCE = normalisation à la lecture dans `_entries()` (tous
+  les accols de l'index passent par là) : lister() seul ne réécrit pas
+  le fichier ; les formes propres sont gravées à la prochaine écriture
+  habituelle (ajouter, favori, tags). Alternative rejetée : réécriture
+  immédiate de l'index au démarrage (coût et fichier touché sans raison).
+- `_tags_valides()` : liste de chaînes non vides, doublons retirés
+  (comparaison casefold), éléments non chaînes convertis (5 donne
+  « 5 » plutôt que perdus) ; toute valeur non liste (absente, chaîne,
+  nombre) vaut []. Une chaîne « chat, chien » n'est PAS découpée :
+  un seul format propre possible, sans devinette sur un format ancien
+  qui n'a jamais existé (les lignes datant du code actuel ont toujours
+  porté une liste).
+- Filtre tag : correspondance EXACTE insensible à la casse (pas de
+  sous-chaîne), sémantique simple à expliquer ; filtre multiple
+  (plusieurs tags à la fois) non demandé par le plan : YAGNI, le champ
+  accepte une valeur à la fois.
+- Saisie des tags : clic droit (menu existant planche / suppression)
+  > « Tags : définir… » avec simpledialog.askstring pré-rempli (tags
+  courants), virgules comme séparateurs, la liste est REMPLACÉE (pas
+  fusionnée). `definir_tags()` reprend le pattern de
+  `basculer_favori()` : chemin inconnu de l'index -> None, aucune
+  écriture.
+- Constaté, non corrigé (hors périmètre) : reconstruire() (index absent
+  ou corrompu) remet favori ET tags à leurs valeurs par défaut depuis
+  les PNG ; comportement antérieur à l'étape 32, identique pour les
+  deux clés (la reconstruction n'est pas une migration).
+
+### Test
+
+- TDD : 4 tests vus ROUGES d'abord (definir_tags absent, tag= inconnu,
+  tags non normalisés), puis VERTS. tests/test_historique.py : lignes
+  brutes sans tags / en chaîne / à éléments sales -> normalisées en
+  lecture, fichier brut inchangé (la « douceur »), formes propres
+  gravées après basculer_favori ; filtre lister(tag=) insensible à la
+  casse et vide = pas de filtre ; definir_tags normalise, persiste
+  (nouvelle instance), remet à zéro, None sur chemin inconnu.
+  tests/test_ui.py : Application réelle -> champ_tag passé à lister()
+  par _rafraichir_galerie ; dialogue monkeypatché (annulation -> rien
+  ne change ; saisie -> liste remplacée ; préfill vérifié via
+  initialvalue capturé).
+- Piege de test : les chemins d'une ligne d'index brute doivent être
+  ABSOLUS (_normaliser compare des abspath : « a.png » relatif ne
+  correspond pas à tmp_path/a.png, d'où un KeyError) ; et askstring
+  est appelé avec deux arguments positionnels (titre, message) -> le
+  double de test doit accepter *args.
+- Suite complète : 327 passed ; gate : py_compile 0, pyflakes clean
+  hors les 2 avis préexistants (moteur.py:1060, moteur.py:1389).
+
+### Non vérifié
+
+- Menu clic droit et dialogue de saisie réellement ouverts à la souris
+  dans l'application en marche (simpledialog est une fenêtre Tk native,
+  exercée ici uniquement via monkeypatch) : session de test manuel,
+  étape 34.
