@@ -57,14 +57,15 @@ class PrompteurMixin:
             command=self._demarrer_negatif)
         self.bouton_negatif.pack(side="left", padx=(6, 0))
         # Etape 36 : modes créatifs (gabarits ComfyUI, modes_prompts.json).
-        # Seuls les modes « texte » sont au menu (les modes « image »
-        # s'branchent à l'étape 37) ; la ligne est pleine comme les autres.
+        # Etape 37 : les modes « image » sont désormais au menu aussi (ils
+        # s'appliquent sur l'image sélectionnée de la galerie) ; la ligne est
+        # pleine comme les autres.
         ligne_modes = ctk.CTkFrame(s, fg_color="transparent")
         ligne_modes.pack(fill="x", padx=8, pady=(4, 0))
         ctk.CTkLabel(ligne_modes, text="Mode créatif :", anchor="w").pack(
             side="left")
         modes_texte = [m["titre"] for m in prompts_lib.charger_modes()
-                       if m["type"] == "texte"]
+                       if m["type"] in ("texte", "image")]
         self.option_mode_creatif = ctk.CTkOptionMenu(
             ligne_modes, values=modes_texte or ["(aucun)"], width=200)
         self.option_mode_creatif.pack(side="left", padx=(6, 0))
@@ -209,15 +210,29 @@ class PrompteurMixin:
             return
         titre = self.option_mode_creatif.get()
         mode = next((m for m in prompts_lib.charger_modes()
-                     if m["titre"] == titre and m["type"] == "texte"), None)
+                     if m["titre"] == titre), None)
         if mode is None:
             self._statut("Mode créatif introuvable : modes_prompts.json "
                          "absent ou incomplet.")
             return
+        if mode["type"] == "image":
+            numero = self._historique_selection
+            if not 0 <= numero < len(self._entrees_galerie):
+                self._statut("Cliquez d'abord une image de la galerie.")
+                return
         self._llm_occupe = True
         self._etat_boutons(True)
         self._annulation_llm.clear()
         self.bouton_mode_creatif.configure(state="disabled")
+        if mode["type"] == "image":
+            self._statut(f"Prompteur IA : analyse « {titre} » (le premier "
+                         "appel peut charger le modèle vision, ~1 min)…")
+            threading.Thread(
+                target=self._thread_description,
+                args=(self._entrees_galerie[numero]["chemin"], prompt,
+                      self._reglages.get("llm_serveur", ""), mode["systeme"]),
+                daemon=True).start()
+            return
         self._statut(f"Prompteur IA : mode « {titre} »…")
         threading.Thread(
             target=self._thread_llm,
@@ -511,12 +526,14 @@ class PrompteurMixin:
                   self._reglages.get("llm_serveur", "")),
             daemon=True).start()
 
-    def _thread_description(self, chemin, prompt_avant, serveur=""):
+    def _thread_description(self, chemin, prompt_avant, serveur="",
+                            systeme=""):
         """Thread : decrire_image vers le modèle vision éligible ; la VRAM
         est déchargée ensuite (ruling RECHERCHE section 18 : le modèle chargé
         ne doit pas rester en mémoire). Mêmes règles que _thread_modification
         (aucun widget lu, file uniquement, annulation vérifiée) ; poste
-        llm_resultat pour réutiliser l'aperçu avant/après et « Appliquer »."""
+        llm_resultat pour réutiliser l'aperçu avant/après et « Appliquer ».
+        `systeme` (étape 37) : gabarit d'analyse des modes « image »."""
         url = None
         try:
             url = llm_local.resoudre_serveur(serveur, timeout=3)
@@ -524,7 +541,8 @@ class PrompteurMixin:
                 self.file.put(("llm_annule",))
                 return
             texte = llm_local.decrire_image(
-                chemin, url=url, annulation=self._annulation_llm)
+                chemin, url=url, annulation=self._annulation_llm,
+                systeme=systeme)
             if self._annulation_llm.is_set():
                 self.file.put(("llm_annule",))
                 return

@@ -295,12 +295,15 @@ def _modeles_vision(url, timeout=DELAI_LISTE):
                   key=lambda m: (m.get("size") or 0, m["name"]))
 
 
-def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None):
+def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None,
+                  systeme=""):
     """Etape 20 : décrit une image (chemin local) en texte prêt à servir de
     prompt. Stdlib uniquement : le fichier est lu et envoyé en base64 brut
     (format Ollama vérifié en live, RECHERCHE section 18). Le modèle vision
     est choisi mécaniquement (_modeles_vision, le plus petit éligible) ;
-    `url` non fournie : résolution par resoudre_serveur."""
+    `url` non fournie : résolution par resoudre_serveur.
+    `systeme` (étape 37) : gabarit d'analyse personnalisé (modes ComfyUI),
+    défaut inchangé."""
     if url is None:
         url = resoudre_serveur()
     try:
@@ -309,7 +312,8 @@ def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None):
     except OSError as exc:
         raise LlmError(f"Image illisible ({image}) : {exc}.") from exc
     modele = _modeles_vision(url)[0]["name"]
-    return discuter(url, modele, SYSTEME_DESCRIPTION, "Describe this image.",
+    return discuter(url, modele, (systeme or SYSTEME_DESCRIPTION),
+                    "Describe this image.",
                     timeout=timeout, annulation=annulation,
                     images=[base64.b64encode(brut).decode("ascii")])
 

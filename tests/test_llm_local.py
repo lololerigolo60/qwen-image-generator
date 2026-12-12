@@ -430,6 +430,38 @@ def test_decrire_image_aucun_modele_vision_erreur(tmp_path):
             llm_local.decrire_image(_faux_png(tmp_path), url=s.url, timeout=5)
 
 
+# ---------------------------------------- etape 37 : systeme personnalise
+
+
+def test_decrire_image_systeme_par_defaut_inchange(monkeypatch, tmp_path):
+    """Review Focus 5 : sans systeme fourni, decrire_image garde
+    SYSTEME_DESCRIPTION (le bouton « Décrire » ne change pas de behavior)."""
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    vus = []
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"}])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda url, modele, systeme, utilisateur, **k:
+                        vus.append(systeme) or "texte")
+    assert llm_local.decrire_image(str(img), url="http://x") == "texte"
+    assert vus == [llm_local.SYSTEME_DESCRIPTION]
+
+def test_decrire_image_systeme_personnalise(monkeypatch, tmp_path):
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    vus = []
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"}])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda url, modele, systeme, utilisateur, **k:
+                        vus.append(systeme) or "texte")
+    llm_local.decrire_image(str(img), url="http://x", systeme="GABARIT 5")
+    assert vus == ["GABARIT 5"]
+
+
 # ---------------------------------------- etape 21 : « Noter » (juge vision)
 
 def test_systeme_note_exige_json():

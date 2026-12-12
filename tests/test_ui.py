@@ -675,6 +675,51 @@ def test_fin_llm_reactive_le_bouton_mode(monkeypatch):
     assert {"state": "normal"} in etats_btn
 
 
+def test_thread_description_passe_le_systeme(monkeypatch):
+    """Etape 37 : le gabarit d'un mode image atteint decrire_image."""
+    import llm_local
+    import ui
+    app = _faux_app_llm()
+    appels = {}
+    monkeypatch.setattr(llm_local, "premier_serveur", lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "liberer_memoire",
+                        lambda url: appels.setdefault("libere", url))
+    monkeypatch.setattr(llm_local, "decrire_image",
+                        lambda chemin, **k: appels.setdefault("kw", k)
+                        and "description")   # setdefault renvoie k (vrai)
+    ui.Application._thread_description(app, "a.png", "avant", systeme="GAB")
+    assert appels["kw"]["systeme"] == "GAB"
+    assert appels.get("libere") == "http://x"   # VRAM rendue (existant)
+    assert app.file.get_nowait() == ("llm_resultat", "avant", "description")
+
+def test_demarrer_mode_image_exige_une_selection(monkeypatch):
+    """Mode « image » sans sélection galerie : statut, pas de thread ;
+    avec sélection : thread _thread_description (chemin en instantané)."""
+    from types import SimpleNamespace
+    import prompts_lib
+    import ui
+    modes = [{"id": "sujet_seul", "titre": "Seulement le sujet",
+              "type": "image", "systeme": "GAB IMAGE"}]
+    monkeypatch.setattr(prompts_lib, "charger_modes", lambda *a, **k: modes)
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    app.option_mode_creatif = SimpleNamespace(get=lambda: "Seulement le sujet")
+    app._thread_description = lambda *a, **k: None
+    statuts = []
+    app._statut = statuts.append
+
+    ui.Application._demarrer_mode(app)   # _historique_selection == -1
+    assert _FauxThreadLLM.lances == []
+    assert statuts and "galerie" in statuts[-1].lower()
+
+    app._historique_selection = 0
+    app._entrees_galerie = [{"chemin": "a.png"}]
+    ui.Application._demarrer_mode(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert app._llm_occupe is True
+    assert _FauxThreadLLM.lances[0][0] == "a.png"
+    assert _FauxThreadLLM.lances[0][-1] == "GAB IMAGE"
+
+
 def test_demarrer_llm_marque_occupe_et_coupe_la_generation(monkeypatch):
     """Un départ réussi pose l'état occupé, coupe bouton_generer et ACTIVE
     bouton_annuler (_etat_boutons(True)) : l'annulation du prompteur LLM est

@@ -1481,3 +1481,14 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   `_demarrer_mode`. Tests : 4 nouveaux = 338 passed ; pyflakes : mêmes
   2 avis préexistants de tests/test_ui.py (lignes décalées), aucun
   nouvel avis. Gate : pytest 338 passed (334 + 4).
+- E37 (2026-12-12) : étape 37, modes d'analyse d'image ComfyUI
+  (modes_prompts.json « sujet_seul », « style_image ») branchés sur le
+  prompteur. `llm_local.decrire_image` accepte `systeme=""` (fourni :
+  prime sur SYSTEME_DESCRIPTION, défaut inchangé, testé) ;
+  `_thread_description` le transmet ; le menu « Mode créatif » inclut
+  désormais les modes de type « image » et `_demarrer_mode` les route
+  vers `_thread_description` sur l'image sélectionnée de la galerie
+  (garde de sélection analogue à « Décrire » : statut si aucune).
+  Tests : 4 nouveaux = 342 passed ; pyflakes : mêmes 2 avis
+  préexistants de tests/test_ui.py (lignes décalées), aucun nouvel
+  avis. Gate : pytest 342 passed (338 + 4).
