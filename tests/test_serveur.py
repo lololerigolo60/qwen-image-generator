@@ -159,8 +159,12 @@ def test_annuler_sans_moteur_repond_ok(serveur):
 
 def test_image_servie_apres_generation(serveur, tmp_path):
     out = tmp_path / "sortie"
+    # nombre_images force a 1 : POST /generer fusionne la config enregistree
+    # de la machine (configuration.charger()), qui peut demander plusieurs
+    # images -- le test verifierait alors 2 PNG et non 1.
     code, corps = _req(serveur.port, "POST", "/generer",
-                       corps={"prompt": "a", "dossier_sortie": str(out)})
+                       corps={"prompt": "a", "dossier_sortie": str(out),
+                              "nombre_images": 1})
     tid = json.loads(corps)["id"]
     assert _attendre_fin(serveur, tid)["etat"] == "fait"
     code, corps = _req(serveur.port, "GET", f"/images/{tid}")
