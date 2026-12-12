@@ -1925,15 +1925,29 @@ def test_etape46_apercu_natif_et_defilable(app_reelle, monkeypatch):
     assert canevas.yview()[0] > avant
 
 
-def test_etape46_galerie_assez_haute(app_reelle):
-    """Point 4 : la rangée de la galerie reserve la place d'au moins
-    3 lignes de miniatures (minsize) au lieu d'etre serree par l'apercu."""
+def test_etape46_galerie_assez_haute(app_reelle, monkeypatch):
+    """Point 4 : la galerie garde la place d'au moins 3 lignes de
+    miniatures au lieu d'etre serree par l'apercu. Etape 47 : apercu et
+    galerie sont separees par un sash deplacable ; la garantie vit dans
+    le minsize du panneau bas — meme poussee a fond, la zone galerie ne
+    tombe pas sous 3 lignes (pitch ~122 px)."""
+    import configuration
+    monkeypatch.setattr(configuration, "sauver", lambda d, *a, **k: "")
     app = app_reelle
-    # ctk 6.0 : CTkScrollableFrame.grid() redirige vers un frame interne
-    # (_parent_frame) ; le vrai conteneur en grille est son master.
-    droite = app.galerie._parent_frame.master
-    minsize = int(droite.grid_rowconfigure(3, "minsize") or 0)
-    assert minsize >= 360   # 3 lignes de vignettes (pitch ~122 px)
+    pw = app.pw_apercu
+    y0 = pw.sash_coord(0)[1]
+    # pousse le sash tout en bas : le minsize du panneau galerie le bloque
+    pw.event_generate("<ButtonPress-1>", x=300, y=y0 + 3)
+    for d in range(10, 1200, 10):
+        pw.event_generate("<B1-Motion>", x=300, y=y0 + 3 + d)
+    pw.event_generate("<ButtonRelease-1>", x=300, y=y0 + 3 + 1190)
+    app.update()
+    hauteur = app.galerie._parent_frame.winfo_height()
+    assert hauteur >= 360, hauteur
+    # remet l'etat partage
+    pw.sash_place(0, 0, y0)
+    app._reglages["hauteur_apercu"] = 0
+    app.update()
 
 
 def test_etape46_galerie_defile_a_la_molette(app_reelle):
@@ -1992,3 +2006,127 @@ def test_etape46_fonctions_inutiles_supprimees(app_reelle):
     for attendu in ("Réutiliser les réglages", "Comparateur A/B",
                     "Planche contact (ZIP)"):
         assert attendu in textes, attendu
+
+
+# ----------------- etape 47 : separateurs deplacables a la souris
+#                 (colonnes reglages/apercu, apercu/galerie) + memorisation
+#                 des positions dans config.json (demande utilisateur).
+
+
+def test_etape47_configuration_borne_separateurs():
+    """Les deux positions de sash passent par valider() comme les autres
+    reglages : bornées, et survivantes au cycle sauver/charger (sans cela
+    la liste blanche de valider() les effacerait a chaque sauvegarde)."""
+    import configuration
+    d = configuration.valider({})
+    assert d["largeur_colonne_reglages"] == 760
+    assert d["hauteur_apercu"] == 0
+    assert configuration.valider(
+        {"largeur_colonne_reglages": 100})["largeur_colonne_reglages"] == 480
+    assert configuration.valider(
+        {"largeur_colonne_reglages": 99999})["largeur_colonne_reglages"] == 1200
+    assert configuration.valider(
+        {"hauteur_apercu": -5})["hauteur_apercu"] == 0
+    assert configuration.valider(
+        {"hauteur_apercu": 99999})["hauteur_apercu"] == 1500
+    import os
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        chemin = os.path.join(tmp, "config.json")
+        configuration.sauver({"largeur_colonne_reglages": 650,
+                              "hauteur_apercu": 300}, chemin)
+        d = configuration.charger(chemin)
+        assert d["largeur_colonne_reglages"] == 650
+        assert d["hauteur_apercu"] == 300
+
+
+def test_etape47_separateurs_presents_et_lies(app_reelle):
+    """Deux PanedWindow stdlib (ctk 6.0 n'en fournit aucun) : horizontal
+    entre la colonne reglages et la colonne droite, vertical entre
+    l'apercu et le bloc galerie. Liaisons : sauvegarde a chaque
+    relachement de bouton, retablissement a la cartographie (le
+    sash_place avant la 1ere cartographie ne tient pas — sonde Tk)."""
+    import tkinter as tk
+    app = app_reelle
+    assert isinstance(app.pw_layout, tk.PanedWindow)
+    assert app.pw_layout.cget("orient") == "horizontal"
+    assert isinstance(app.pw_apercu, tk.PanedWindow)
+    assert app.pw_apercu.cget("orient") == "vertical"
+    assert len(app.pw_layout.panes()) == 2
+    assert len(app.pw_apercu.panes()) == 2
+    for pw in (app.pw_layout, app.pw_apercu):
+        assert pw.bind("<ButtonRelease-1>")
+        assert pw.bind("<Map>")
+
+
+def _glisse_sash(pw, x0, y0, dx, dy):
+    """Simule un glissement de sash a la souris (sonde : event_generate
+    deplace reellement le sash et declenche <ButtonRelease-1>)."""
+    pw.event_generate("<ButtonPress-1>", x=x0, y=y0)
+    for d in range(10, 61, 10):
+        pw.event_generate("<B1-Motion>", x=x0 + dx * d // 60,
+                          y=y0 + dy * d // 60)
+    pw.event_generate("<ButtonRelease-1>", x=x0 + dx, y=y0 + dy)
+
+
+def test_etape47_glisse_horizontale_memorisee(app_reelle, monkeypatch):
+    """Glisser le sash vertical des colonnes elargit la colonne reglages
+    et memorise la position (config.json non ecrit reellement : le
+    monkeypatch capture les appels)."""
+    import configuration
+    ecrits = []
+    monkeypatch.setattr(configuration, "sauver",
+                        lambda d, *a, **k: ecrits.append(dict(d)) or "")
+    app = app_reelle
+    pw = app.pw_layout
+    x0 = pw.sash_coord(0)[0]
+    _glisse_sash(pw, x0 + 3, pw.winfo_height() // 2, 60, 0)
+    app.update()
+    x1 = pw.sash_coord(0)[0]
+    assert x1 >= x0 + 40
+    assert app._reglages["largeur_colonne_reglages"] == x1
+    assert ecrits and ecrits[-1]["largeur_colonne_reglages"] == x1
+    # remet l'etat partage
+    pw.sash_place(0, x0, 0)
+    app._reglages["largeur_colonne_reglages"] = x0
+    app.update()
+
+
+def test_etape47_glisse_verticale_memorisee(app_reelle, monkeypatch):
+    """Glisser le sash horizontal agrandit l'apercu au depens de la
+    galerie, et memorise la hauteur (0 = auto au demarrage)."""
+    import configuration
+    ecrits = []
+    monkeypatch.setattr(configuration, "sauver",
+                        lambda d, *a, **k: ecrits.append(dict(d)) or "")
+    app = app_reelle
+    pw = app.pw_apercu
+    y0 = pw.sash_coord(0)[1]
+    # vers le haut : le minsize du bloc galerie borne le sens descendant
+    _glisse_sash(pw, pw.winfo_width() // 2, y0 + 3, 0, -60)
+    app.update()
+    y1 = pw.sash_coord(0)[1]
+    assert y1 <= y0 - 40
+    assert app._reglages["hauteur_apercu"] == y1
+    assert ecrits and ecrits[-1]["hauteur_apercu"] == y1
+    # remet l'etat partage
+    pw.sash_place(0, 0, y0)
+    app._reglages["hauteur_apercu"] = 0
+    app.update()
+
+
+def test_etape47_positions_retablies(app_reelle):
+    """_appliquer_separateurs repose les sash aux positions memorisees
+    (appele au <Map> au lancement ; 0 = moitie par defaut pour l'apercu)."""
+    app = app_reelle
+    app._reglages["largeur_colonne_reglages"] = 620
+    app._reglages["hauteur_apercu"] = 250
+    app._appliquer_separateurs()
+    app.update()
+    assert app.pw_layout.sash_coord(0)[0] == 620
+    assert app.pw_apercu.sash_coord(0)[1] == 250
+    # remet l'etat partage
+    app._reglages["largeur_colonne_reglages"] = 760
+    app._reglages["hauteur_apercu"] = 0
+    app._appliquer_separateurs()
+    app.update()

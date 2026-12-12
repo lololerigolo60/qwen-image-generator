@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from datetime import datetime
+import tkinter as tk
 from tkinter import Menu, filedialog, simpledialog
 
 try:
@@ -93,30 +94,39 @@ class GalerieMixin:
 
     def _construire_zone_galerie(self):
         # --- Colonne droite : aperçu + historique --------------------------
-        droite = ctk.CTkFrame(self, corner_radius=8)
-        droite.pack(side="left", fill="both", expand=True, padx=(5, 10), pady=10)
+        # Etape 47 : la colonne droite est un panneau du sash horizontal
+        # (pw_layout, cree dans ui.py) ; a l'interieur, un sash vertical
+        # separe l'apercu du bloc galerie (positions memorisees, cf.
+        # _sauver_separateurs dans ui.py).
+        droite = ctk.CTkFrame(self.pw_layout, corner_radius=8)
+        self.pw_layout.add(droite, minsize=480, padx=10, pady=10)
 
+        self.pw_apercu = tk.PanedWindow(
+            droite, orient="vertical", sashwidth=6, bd=0,
+            bg="gray14", sashrelief="flat")
+        self.pw_apercu.pack(fill="both", expand=True, padx=4, pady=2)
+        # Panneau haut : l'apercu natif deplacable (etape 46).
+        pane_haut = tk.Frame(self.pw_apercu, bg="gray14")
+        self.pw_apercu.add(pane_haut, minsize=60)
         # Etape 46 : titre et bouton de fond retires (a la demande) ; le fond
         # sombre fixe rend la transparence (canal alpha RGBA) lisible.
-        droite.grid_rowconfigure(0, weight=1)
-        droite.grid_rowconfigure(1, weight=0)  # libellé galerie : hauteur fixe
-        droite.grid_rowconfigure(2, weight=0)  # barre recherche / tag / favoris
-        # Etape 46 : minsize = place pour 3 lignes de miniatures (pitch
-        # ~122 px) ; weight=1 partout, la hauteur se repart egalement.
-        droite.grid_rowconfigure(3, weight=1, minsize=400)
-        droite.grid_columnconfigure(0, weight=1)
-        self.zone_apercu = ctk.CTkScrollableFrame(droite, fg_color="#212126")
-        self.zone_apercu.grid(row=0, column=0, sticky="nsew", padx=8, pady=4)
+        self.zone_apercu = ctk.CTkScrollableFrame(pane_haut, fg_color="#212126")
+        self.zone_apercu.pack(fill="both", expand=True)
         self._libelle_apercu = ctk.CTkLabel(
             self.zone_apercu, text="Aucune image pour l'instant",
             fg_color="transparent", text_color="#9a9aa2")
         self._libelle_apercu.grid(row=0, column=0)
         self._libelle_apercu.bind("<MouseWheel>", self._molette_defile)
 
-        ctk.CTkLabel(droite, text="Galerie (sessions précédentes comprises)",
-                     anchor="w").grid(row=1, column=0, sticky="w", padx=8, pady=(8, 0))
-        barre = ctk.CTkFrame(droite, fg_color="transparent")
-        barre.grid(row=2, column=0, sticky="ew", padx=8, pady=(4, 0))
+        # Panneau bas : titre + barre de recherche + galerie + actions.
+        pane_bas = tk.Frame(self.pw_apercu, bg="gray14")
+        # Etape 46 : minsize = place pour 3 lignes de miniatures (pitch
+        # ~122 px) + titre/barre/actions (153 px mesures, test associe).
+        self.pw_apercu.add(pane_bas, minsize=520)
+        ctk.CTkLabel(pane_bas, text="Galerie (sessions précédentes comprises)",
+                     anchor="w").pack(anchor="w", padx=8, pady=(8, 0))
+        barre = ctk.CTkFrame(pane_bas, fg_color="transparent")
+        barre.pack(fill="x", padx=8, pady=(4, 0))
         barre.grid_columnconfigure(0, weight=1)
         self.champ_recherche = ctk.CTkEntry(
             barre, placeholder_text="rechercher dans les prompts…")
@@ -129,8 +139,6 @@ class GalerieMixin:
         self.case_favoris = ctk.CTkCheckBox(barre, text="favoris")
         self.case_favoris.grid(row=0, column=2)
         self.case_favoris.configure(command=self._rafraichir_galerie)
-        self.galerie = ctk.CTkScrollableFrame(droite, fg_color="transparent")
-        self.galerie.grid(row=3, column=0, sticky="nsew", padx=4, pady=4)
 
         # T1.2 : actions sur l'entree de galerie selectionnee (dernier clic).
         # Etape 46 : « Réutiliser la seed », « Variante (nouvelle seed) »,
@@ -138,8 +146,8 @@ class GalerieMixin:
         # (redites : la seed se regle dans l'onglet Génération, les images
         # de l'onglet Édition se depilent, le descripteur vit dans l'onglet
         # Génération).
-        ligne_actions = ctk.CTkFrame(droite, fg_color="transparent")
-        ligne_actions.grid(row=4, column=0, sticky="ew", padx=8, pady=(0, 8))
+        ligne_actions = ctk.CTkFrame(pane_bas, fg_color="transparent")
+        ligne_actions.pack(side="bottom", fill="x", padx=8, pady=(0, 8))
         ctk.CTkButton(ligne_actions, text="Réutiliser les réglages", height=26,
                       command=self._action_historique,
                       ).pack(side="left", padx=(0, 6))
@@ -152,6 +160,10 @@ class GalerieMixin:
         ctk.CTkButton(ligne_actions, text="Planche contact (ZIP)", height=26,
                       command=self._exporter_planche,
                       ).pack(side="left", padx=(0, 6))
+        # La galerie remplit la cavite restante (entre la barre et les
+        # actions placees en bas du panneau).
+        self.galerie = ctk.CTkScrollableFrame(pane_bas, fg_color="transparent")
+        self.galerie.pack(fill="both", expand=True)
 
     # ------------------------------------------------- sauvegarde + aperçu + historique
 

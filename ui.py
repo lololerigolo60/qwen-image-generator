@@ -18,6 +18,7 @@ import queue
 import threading
 import traceback
 from datetime import datetime
+import tkinter as tk
 from tkinter import messagebox
 
 try:
@@ -277,12 +278,19 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
 
     def _construire_interface(self):
         """Crée les widgets (aucun appel bloquant ici)."""
+        # --- Etape 47 : les deux colonnes sont séparées par un panneau à
+        # sash déplaçable à la souris (ctk 6.0 n'offre aucun widget « paned » ;
+        # tk.PanedWindow stdlib, fond du thème pour la trough). Positions
+        # mémorisées dans config.json (cf. _sauver_separateurs).
+        self.pw_layout = tk.PanedWindow(
+            self, orient="horizontal", sashwidth=6, bd=0,
+            bg="gray14", sashrelief="flat")
+        self.pw_layout.pack(fill="both", expand=True)
         # --- Colonne gauche : réglages -----------------------------------
-        gauche = ctk.CTkFrame(self, corner_radius=8)
-        # Largeur fixe (2x l'ancienne zone) : la colonne réglages ne se réduit plus.
-        gauche.pack(side="left", fill="y", padx=(10, 5), pady=10)
-        gauche.pack_propagate(False)
-        gauche.configure(width=760)
+        gauche = ctk.CTkFrame(self.pw_layout, corner_radius=8)
+        # Etape 47 : la largeur ne fige plus la colonne (avant : width=760
+        # verrouillée) ; c'est le sash qui la décide, minimum 480.
+        self.pw_layout.add(gauche, minsize=480, padx=10, pady=10)
         # Onglets : « Génération » (réglages de la génération) et « Paramètres »
         # (réglages mémoire / modèles, déposés par les tâches suivantes).
         onglets = ctk.CTkTabview(gauche, corner_radius=0)
@@ -313,7 +321,36 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
         # Etape 8d : colonne droite, apercu + galerie + historique (ui_galerie.py).
         self._construire_zone_galerie()
 
+        # Etape 47 : sauvegarde des deux sashs a chaque relachement de
+        # bouton ; retablissement des positions memorisees a la
+        # cartographie (sash_place avant la 1ere cartographie ne tient pas :
+        # d'ou le passage par <Map> + after_idle, timing sonde sous Tk).
+        for pw in (self.pw_layout, self.pw_apercu):
+            pw.bind("<ButtonRelease-1>", self._sauver_separateurs)
+            pw.bind("<Map>", lambda e, p=pw: p.after_idle(
+                self._appliquer_separateurs))
+
         self._etat_boutons(False)
+
+    # ------------------------------------------------- Etape 47 : sashs
+
+    def _sauver_separateurs(self, evt=None):
+        """Memorise la position courante des deux separateurs (config.json)."""
+        for cle, pw, axe in (("largeur_colonne_reglages", self.pw_layout, 0),
+                             ("hauteur_apercu", self.pw_apercu, 1)):
+            self._reglages[cle] = int(pw.sash_coord(0)[axe])
+        self._sauver_config()
+
+    def _appliquer_separateurs(self, evt=None):
+        """Repose les separateurs aux positions memorisees (0 = moitie)."""
+        for cle, pw, axe in (("largeur_colonne_reglages", self.pw_layout, 0),
+                             ("hauteur_apercu", self.pw_apercu, 1)):
+            v = int(self._reglages.get(cle) or 0)
+            if not pw.winfo_ismapped():
+                continue
+            if v <= 0:
+                v = pw.winfo_height() // 2  # 1er lancement : moitie/moitie
+            pw.sash_place(0, v if axe == 0 else 0, 0 if axe == 0 else v)
 
     # ------------------------------------------------------------- statut / file
 

@@ -94,6 +94,11 @@ DEFAUTS: dict = {
     # Etape 28 : jeton de l'API HTTP locale (serveur.py) ; "" = généré au
     # premier lancement du serveur, puis persisté ici.
     "api_jeton": "",
+    # Etape 47 : positions mémorisées des deux séparateurs de l'interface
+    # (px) : sash horizontal (colonnes réglages / aperçu+galerie) et sash
+    # vertical (apercu / galerie) ; hauteur 0 = répartition par défaut.
+    "largeur_colonne_reglages": 760,
+    "hauteur_apercu": 0,
 }
 
 # Chemin du fichier de configuration, à côté du script.
@@ -142,7 +147,10 @@ def valider(reglages: dict) -> dict:
         # Cle absente ou nulle -> on garde le défaut (jamais de "" involontaire).
         r[cle] = v if isinstance(v, str) else r[cle]
     for cle, (mini, maxi) in (("steps", (1, 100)), ("nombre_images", (1, 8)),
-                           ("garder_k", (0, 8))):
+                           ("garder_k", (0, 8)),
+                           # Etape 47 : séparateurs de l'interface (px).
+                           ("largeur_colonne_reglages", (480, 1200)),
+                           ("hauteur_apercu", (0, 1500))):
         v = reglages.get(cle)
         if isinstance(v, bool):
             v = r[cle]

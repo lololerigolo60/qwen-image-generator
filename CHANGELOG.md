@@ -1656,3 +1656,32 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   supprimes (2 sur `_demarrer_description`, 1 sur « Variation ») ;
   documentation readme.txt (decompte 368 -> 371) ;
   suite : `pytest -q` -> 371/371.
+- E47 (2026-12-12) : redimensionnement des panneaux de l'interface a la
+  souris (demande utilisateur) : la colonne reglages et la colonne
+  apercu+galerie se separent desormais par un sash horizontal deplacable,
+  et dans la colonne droite un sash vertical separe l'apercu de la
+  galerie (customtkinter 6.0 n'offre aucun widget « paned » :
+  `tk.PanedWindow` stdlib, fond du theme sombre, sashwidth 6). Positions
+  memorisees dans config.json a chaque `<ButtonRelease-1>` (cles
+  `largeur_colonne_reglages` 480-1200 px, defaut 760, et
+  `hauteur_apercu` 0-1500 px, defaut 0 = moitie/moitie au 1er
+  lancement), retablies apres cartographie (`<Map>` + `after_idle` :
+  `sash_place` avant la 1ere cartographie ne tient pas, timing sonde sous
+  Tk) ; les minsize des panneaux conservent les garanties E46 (480 px par
+  colonne, 60 px d'apercu minimum, 520 px au bloc galerie : chrome
+  interne mesure 153 px, donc 3 lignes de miniatures intactes). Tests :
+  5 nouveaux (bornes config, presence et liaison des sashs, 2 glisses
+  souris simulees via `event_generate` avec sauvegarde verifiee,
+  retablissement des positions) + `test_etape46_galerie_assez_haute`
+  reecrite (le glisse du sash vertical remplace la seule mesure grid),
+  RED observe avant correctif ; le test parametre
+  `test_cohesion_defaut_validateur_aller_retour` se deploie de lui-meme
+  en 2 cas de plus (371 -> 378) ; documentation readme.txt (371 -> 378).
+  Flakies d'environnement diagnostiquees en route, PREEXISTANTES (non
+  E47, reproducees sur HEAD avec les changements mis de cote) : la
+  capture fd par defaut de pytest (`pytest -q` sans `-s`) fait echouer la
+  creation d'un 2e interpretateur Tk (TclError « Can't find a usable
+  init.tcl », test_consommateur_ecrit...) ; `-s` ou `--capture=sys` est
+  vert. WinError 10053 transient dans test_serveur sous charge complete
+  (vert seul, 3/3). Suite verifiee avec `-s` :
+  `pytest -q -s` -> 378/378.
