@@ -1362,3 +1362,45 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
   n'était pas reconnu) + 1 déjà vert (fichier absent -> ValueError, hérité).
 - GREEN : 266 passed (262 + 4) ; gate : py_compile 0, pyflakes (2 avis
   préexistants moteur.py), pytest 266 passed.
+
+## §25 — Étape 26 : Série cohérente par LLM (12/12/2026)
+
+### Rulings
+
+- Ruling : la série réutilise le motif du juge (étapes 21-23) : prompt
+  système exigeant du JSON strict + parseur tolérant (premier « { » au
+  dernier « } », clotures de code), PUIS validation stricte : sujet
+  constant non vide et EXACTEMENT k prompts non vides, sinon LlmError —
+  jamais de série tronquée ajoutée à la file.
+- Ruling : les travaux sont construits depuis _collecter_reglages() (même
+  base que le dialogue de lot T2.2), un travail par prompt. Option « seed
+  commune » du plan : cochée, tous les travaux partagent la seed du champ
+  champ_seed (repli -1 si invalide) ; décochée, -1 par prompt (aléatoire).
+  Pas de nouvelle clé de configuration (réglages déjà validés par
+  configuration.valider via _collecter_reglages).
+- Le thread est calqué sur _thread_negatif (modèle TEXTE, pas vision) :
+  pas de lister_modeles préalable, pas de liberer_memoire en finally.
+  L'état occupé partagé du prompteur inclut désormais « Série » (ajoutée
+  au test d'invariant existant test_llm_deja_en_cours).
+- Curseur k : 2-8 pas 1 (number_of_steps=6), défaut 4 ; case « seed
+  commune » à côté. L'aperçu reprend le gabarit de _afficher_apercu_llm
+  (CTkToplevel 760x480, zones disabled, bouton rouge « Fermer »).
+
+### Test
+
+- RED : 14 tests dans tests/test_serie.py -> 14 failed (generer_serie,
+  _demarrer_serie, _thread_serie, _ajouter_serie_a_la_file, dispatch
+  inexistants). Le double HTTP _Serveur est réutilisé depuis
+  tests/test_llm_local.py (aucune duplication).
+- GREEN : 280 passed (266 + 14) ; gate : py_compile 0, pyflakes (2 avis
+  préexistants moteur.py). Note : test_comparer_selection_garde_puis_
+  ouverture a flaké une fois (TclError « tcl_findLibrary ») lors d'une
+  course combinée test_serie+test_ui, vert aux relances seules et
+  combinées — isolement Tk sous charge, motif préexistant (cf. §22).
+
+### Non vérifié
+
+- Qualité réelle de la série rendue par un LLM local réel (test manuel
+  étape 34).
+- Rendu de la nouvelle ligne dans le prompteur réel et l'ajout à la file
+  par clic (pas de Tk dans les tests).

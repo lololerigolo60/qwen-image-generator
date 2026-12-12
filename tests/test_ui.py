@@ -573,6 +573,7 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         _annulation_llm=threading.Event(),
         bouton_ameliorer=boutons, bouton_negatif=boutons,
         bouton_modifier_llm=boutons, bouton_decrire=boutons,
+        bouton_serie=boutons,
         option_modele_llm=SimpleNamespace(get=lambda: "m1"),
         option_style_llm=SimpleNamespace(get=lambda: "réaliste"),
         case_traduire=SimpleNamespace(get=lambda: False),
@@ -595,7 +596,8 @@ def test_llm_deja_en_cours_refuse_un_deuxieme_operation(monkeypatch):
 
     for methode in (ui.Application._demarrer_llm,
                     ui.Application._demarrer_negatif,
-                    ui.Application._demarrer_modification):
+                    ui.Application._demarrer_modification,
+                    ui.Application._demarrer_serie):
         app = _faux_app_llm_occupe(monkeypatch, True)
         methode(app)
         assert _FauxThreadLLM.lances == [], methode.__name__

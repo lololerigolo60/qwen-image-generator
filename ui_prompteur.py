@@ -20,6 +20,7 @@ except ImportError as exc:  # dépendance manquante -> message lisible
         "Exécutez lancer.bat (crée l'environnement et installe les dépendances)."
     ) from exc
 
+import file_travaux
 import llm_local
 import prompts_lib
 
@@ -69,6 +70,28 @@ class PrompteurMixin:
                              "enlever la voiture »")
         self.champ_instruction_llm.pack(side="left", fill="x", expand=True,
                                         padx=(0, 6))
+        # Etape 26 : série cohérente : depuis UNE idée, k prompts (bloc
+        # sujet constant + une variation par plan), aperçu puis « Ajouter à
+        # la file ». Seed commune optionnelle (même seed pour tous).
+        ligne_serie = ctk.CTkFrame(s, fg_color="transparent")
+        ligne_serie.pack(fill="x", padx=8, pady=(4, 0))
+        self.champ_idee_serie = ctk.CTkEntry(
+            ligne_serie,
+            placeholder_text="idée de série : ex. « un robot jardinier "
+                             "dans une ville future »")
+        self.champ_idee_serie.pack(side="left", fill="x", expand=True,
+                                   padx=(0, 6))
+        self.curseur_k_serie = ctk.CTkSlider(ligne_serie, from_=2, to=8,
+                                             number_of_steps=6, width=90)
+        self.curseur_k_serie.set(4)
+        self.curseur_k_serie.pack(side="left", padx=(0, 6))
+        self.case_seed_commune_serie = ctk.CTkCheckBox(
+            ligne_serie, text="seed commune", width=105)
+        self.case_seed_commune_serie.pack(side="left", padx=(0, 6))
+        self.bouton_serie = ctk.CTkButton(ligne_serie, text="Série",
+                                          width=70,
+                                          command=self._demarrer_serie)
+        self.bouton_serie.pack(side="left")
 
         # T3.3 : Bibliothèque de prompts et de styles (prompts.json).
         ctk.CTkLabel(
@@ -295,6 +318,113 @@ class PrompteurMixin:
         except llm_local.LlmError as exc:
             self.file.put(("llm_erreur", str(exc)))
 
+    # ------------------------------- etape 26 : « Série » (LLM texte)
+
+    def _demarrer_serie(self):
+        """Bouton « Série » : depuis UNE idée, k prompts d'une série
+        cohérente (bloc sujet constant + une variation par plan). Mêmes
+        gardes que le reste du prompteur + idée obligatoire ; le résultat
+        passe par l'aperçu de série (« Ajouter à la file »), jamais un
+        écrasement direct du prompt."""
+        if self._occupe:
+            self._statut("Prompteur IA : opération en cours, réessayez après.")
+            return
+        if self._llm_occupe:
+            self._statut("Prompteur IA : opération déjà en cours.")
+            return
+        idee = self.champ_idee_serie.get().strip()
+        if not idee:
+            self._statut("Prompteur IA : saisissez d'abord une idée de série.")
+            return
+        self._llm_occupe = True
+        self._etat_boutons(True)  # mêmes garde et annulation que _demarrer_llm
+        self._annulation_llm.clear()
+        self.bouton_serie.configure(state="disabled")
+        self._statut("Prompteur IA : création de la série…")
+        threading.Thread(target=self._thread_serie,
+                         args=(idee,
+                               int(round(float(self.curseur_k_serie.get()))),
+                               self.option_modele_llm.get(),
+                               self._reglages.get("llm_serveur", "")),
+                         daemon=True).start()
+
+    def _thread_serie(self, idee, k, modele, serveur=""):
+        """Thread : generer_serie (JSON strict validé). Mêmes règles que
+        _thread_negatif (aucun widget lu, file uniquement, annulation
+        vérifiée) ; poste llm_serie pour l'aperçu de série. Modèle TEXTE :
+        aucune VRAM à décharger (contrairement à _thread_description)."""
+        try:
+            url = llm_local.resoudre_serveur(serveur, timeout=3)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            serie = llm_local.generer_serie(url, modele, idee, k,
+                                            annulation=self._annulation_llm)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            self.file.put(("llm_serie", serie))
+        except llm_local.LlmAnnulee:
+            self.file.put(("llm_annule",))
+        except llm_local.LlmError as exc:
+            self.file.put(("llm_erreur", str(exc)))
+
+    def _afficher_apercu_serie(self, serie):
+        """Aperçu de la série : sujet constant + les k variations ;
+        « Ajouter à la file » crée un travail par prompt."""
+        fenetre = ctk.CTkToplevel(self)
+        fenetre.title("Prompteur IA — série")
+        fenetre.geometry("760x480")
+        ctk.CTkLabel(fenetre, text="Sujet constant", anchor="w").pack(
+            fill="x", padx=8, pady=(8, 0))
+        zone_sujet = ctk.CTkTextbox(fenetre, height=80)
+        zone_sujet.pack(fill="x", padx=8)
+        zone_sujet.insert("1.0", serie["sujet"])
+        zone_sujet.configure(state="disabled")
+        ctk.CTkLabel(
+            fenetre, text=f"Variations ({len(serie['prompts'])})",
+            anchor="w").pack(fill="x", padx=8, pady=(8, 0))
+        zone_prompts = ctk.CTkTextbox(fenetre)
+        zone_prompts.pack(fill="both", expand=True, padx=8)
+        zone_prompts.insert(
+            "1.0", "\n".join(f"{i + 1}. {p}"
+                             for i, p in enumerate(serie["prompts"])))
+        zone_prompts.configure(state="disabled")
+
+        def ajouter():
+            self._ajouter_serie_a_la_file(serie)
+            fenetre.destroy()
+
+        ligne = ctk.CTkFrame(fenetre, fg_color="transparent")
+        ligne.pack(pady=8)
+        ctk.CTkButton(ligne, text="Ajouter à la file",
+                      command=ajouter).pack(side="left", padx=6)
+        ctk.CTkButton(ligne, text="Fermer", fg_color="#8a4b4b",
+                      command=fenetre.destroy).pack(side="left", padx=6)
+
+    def _ajouter_serie_a_la_file(self, serie):
+        """Un travail par prompt de la série, sur la base des réglages
+        courants (_collecter_reglages). Option seed commune : cochée, tous
+        les travaux partagent la seed du champ ; sinon -1 (aléatoire par
+        prompt)."""
+        base = self._collecter_reglages()
+        seed_commune = None
+        if self.case_seed_commune_serie.get():
+            try:
+                seed_commune = int(float(self.champ_seed.get().strip()))
+            except ValueError:
+                seed_commune = -1
+        for p in serie["prompts"]:
+            r = dict(base)
+            r["prompt"] = p
+            r["seed"] = seed_commune if seed_commune is not None else -1
+            file_travaux.ajouter(self._file_travaux,
+                                 file_travaux.creer_travail(r))
+        file_travaux.sauver(self._file_travaux)
+        self._rafraichir_file_travaux()
+        self._statut(f"Série ajoutée : {len(serie['prompts'])} travail(s) "
+                     f"à la file.")
+
     # ------------------------------------- etape 20 : « Décrire » (vision)
 
     def _demarrer_description(self):
@@ -365,6 +495,7 @@ class PrompteurMixin:
         self.bouton_negatif.configure(state="normal")
         self.bouton_modifier_llm.configure(state="normal")
         self.bouton_decrire.configure(state="normal")
+        self.bouton_serie.configure(state="normal")
 
     def _afficher_apercu_llm(self, avant, apres):
         """Aperçu avant/après du prompteur avec bouton « Appliquer »."""

@@ -1257,3 +1257,24 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   passed ; gate : py_compile 0, pyflakes (2 avis preexistants moteur.py).
   Documentation : RECHERCHE.md §24. NON VERIFIE : usage reel de fichiers
   corpus (test manuel).
+- E26 (2026-12-12) : etape 26, série cohérente par LLM. llm_local gagne
+  SYSTEME_SERIE + generer_serie : depuis UNE idée, k prompts (bloc « sujet
+  constant » verbatim en tête de chaque prompt + une variation par plan),
+  JSON strict validé par _parser_serie (tolérance aux dérives de format
+  comme _parser_note : clotures de code, texte autour ; sujet non vide ;
+  EXACTEMENT k prompts non vides sinon LlmError — jamais de série
+  tronquée). UI : ligne « Série » dans le prompteur (champ idée + curseur k
+  2-8 défaut 4 + case « seed commune » + bouton) ; mêmes gardes que le
+  reste du prompteur (état occupé partagé, idée obligatoire) ; thread
+  calqué sur _thread_negatif (modèle TEXTE : pas de liberer_memoire) ;
+  message llm_serie -> aperçu (sujet constant + variations numérotées) puis
+  « Ajouter à la file » : un travail par prompt sur la base
+  _collecter_reglages, seed commune cochée = la seed du champ pour TOUS
+  (repli -1 si invalide), sinon -1 (aléatoire par prompt) ; _fin_llm
+  réactive bouton_serie ; branche de dispatch dans ui.py. Tests : 14
+  nouveaux dans tests/test_serie.py (double _Serveur réutilisé depuis
+  test_llm_local) + garde « série » ajoutée au test d'invariant existant
+  = 280 passed ; gate : py_compile 0, pyflakes (2 avis preexistants
+  moteur.py). Documentation : RECHERCHE.md §25. NON VERIFIE : qualité
+  réelle de la série avec un LLM réel, rendu de la nouvelle ligne dans le
+  prompteur réel, ajout réel à la file par clic (test manuel étape 34).

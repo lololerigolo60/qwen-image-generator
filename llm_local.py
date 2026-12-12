@@ -453,3 +453,54 @@ def verifier_texte_affiche(image, cites, prompt="", url=None,
                      timeout=timeout, annulation=annulation,
                      images=[_lire_base64(image)])
     return _parser_verification(texte)
+
+
+# ------------------------------- etape 26 : série cohérente (LLM texte)
+
+# PAS _REGLE_SORTIE ici : ce modèle DOIT répondre en JSON (même remarque
+# que SYSTEME_NOTE).
+SYSTEME_SERIE = (
+    "The user gives you ONE idea for a coherent series of images and the "
+    "number N. Build the series: ONE constant subject block describing the "
+    "subject that must stay IDENTICAL in every image (same character, same "
+    "product, same scene identity), then EXACTLY N image prompts sharing "
+    "that subject block verbatim at their start, each adding ONE variation "
+    "of its own (angle, lighting, time of day, setting, mood...). Reply "
+    "with STRICT JSON ONLY — no code fences, no markdown, no text before "
+    "or after:\n"
+    '{"sujet": "<constant subject block>", "prompts": ["<prompt 1>", '
+    '"<prompt 2>", ...]}')
+
+
+def _parser_serie(texte, k):
+    """Le modèle répond en JSON strict ; tolérance aux dérives de format
+    courantes (clotures de code, texte autour de l'objet : premier « { » au
+    dernier « } », comme _parser_note). LlmError si le sujet constant est
+    absent/vide ou si les prompts ne sont pas EXACTEMENT k non vides (jamais
+    de série tronquée)."""
+    debut, fin = texte.find("{"), texte.rfind("}")
+    if debut == -1 or fin <= debut:
+        raise LlmError(f"Réponse du LLM sans JSON : {texte[:80]!r}.")
+    try:
+        donnees = json.loads(texte[debut:fin + 1])
+    except ValueError as exc:
+        raise LlmError(f"JSON du LLM illisible : {texte[:80]!r}.") from exc
+    sujet = donnees.get("sujet")
+    if not isinstance(sujet, str) or not sujet.strip():
+        raise LlmError(f"Sujet constant absent ou vide : {sujet!r}.")
+    prompts = donnees.get("prompts")
+    if (not isinstance(prompts, list) or len(prompts) != k
+            or not all(isinstance(p, str) and p.strip() for p in prompts)):
+        raise LlmError(f"Le modèle doit rendre exactement {k} prompts non "
+                       f"vides (reçu : {len(prompts) if isinstance(prompts, list) else type(prompts).__name__}).")
+    return {"sujet": sujet.strip(), "prompts": [p.strip() for p in prompts]}
+
+
+def generer_serie(url, modele, idee, k, timeout=DELAI_CHAT, annulation=None):
+    """Etape 26 : depuis UNE idée, k prompts d'une série cohérente (bloc
+    sujet constant + une variation par plan), JSON strict validé
+    (_parser_serie). Modèle TEXTE (pas vision : aucune VRAM à décharger,
+    comme les opérations T3.x)."""
+    reponse = discuter(url, modele, SYSTEME_SERIE, f"{idee}\n\nN: {k}",
+                       timeout=timeout, annulation=annulation)
+    return _parser_serie(reponse, k)

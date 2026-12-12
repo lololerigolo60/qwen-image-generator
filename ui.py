@@ -399,6 +399,12 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
             self._sauver_config()
             self._statut("Prompteur IA : prompt négatif suggéré "
                          "(champ précédent remplacé).")
+        elif genre == "llm_serie":
+            # Etape 26 : série cohérente — aperçu (sujet constant + k
+            # variations) puis « Ajouter à la file ».
+            self._fin_llm()
+            self._afficher_apercu_serie(element[1])
+            self._statut("Prompteur IA : série prête.")
         elif genre == "erreur":
             self._gerer_erreur(element[1], module_moteur)
 
