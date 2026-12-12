@@ -6,6 +6,16 @@ from types import SimpleNamespace
 
 import pytest
 import torch
+import tkinter.font
+
+# Correctif banc (constate avec faulthandler le 12/12/2026) : Font.__del__
+# appelle Tcl (« font delete ») depuis le thread qui declenche le GC. Les
+# tests creent et detruisent des racines Tk (test_comparateur) ; une Font
+# fuitlee peut alors etre collectee PLUS TARD, dans le thread d'un serveur
+# HTTP de test, ou l'appel Tcl bloque plusieurs secondes : une requête
+# loopback triviale passait au-dela de son timeout (test_llm_local).
+# Supprimer des polices n'apporte rien a un test : on neutralise __del__.
+tkinter.font.Font.__del__ = lambda self: None
 
 
 class FakeResultat:

@@ -1522,3 +1522,53 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 - Usage simultané app + serveur sur la même file_travaux.json (deux
  processus qui écrivent) : le plan ne l'exige pas ; la sauve atomique borne la
   corruption, pas les écrasements croisés.
+
+## §28 — Etape 29 : Client de démonstration (12/12/2026)
+
+### Arbitrages
+
+- Script plutôt que nœud ComfyUI : le plan dit « script ou nœud ComfyUI
+  minimal » ; le script est le rang minimal (ComfyUI n'est pas une
+  dépendance du projet, rien à installer). Stdlib seule (urllib, json,
+  argparse) : aucune dépendance neuve.
+- Jeton : --jeton, sinon api_jeton lu dans config.json via
+  configuration.charger (la même clé que lit serveur.jeton_depuis_config).
+  Jeton vide = erreur explicite + code 1 (le serveur en génère un au
+  premier lancement ; le cas « config sans jeton » ne se présente donc
+  qu'envers un serveur jamais lancé).
+- Séquence : POST /generer {"prompt"} puis sondage GET /etat chaque
+  seconde (borne _ATTENTE_MAX_S = 1800 s, au-delà « délai dépassé »)
+  puis GET /images/<id> (binaire, timeout 120 s) et écriture du fichier.
+  En-tête X-Jeton sur toutes les requêtes. L'image est écrite telle
+  quelle (PNG produit par le serveur), pas de ré-encodage.
+- Codes de sortie : 0 succès, 1 toute erreur (jeton absent, HTTPError
+  avec le corps du serveur affiché, travail « echoue », serveur
+  injoignable, délai dépassé). HTTPError est interceptée avant OSError
+  (HTTPError en est une sous-classe) : l'ordre des except est
+  significatif.
+
+### Test
+
+- TDD : 4 tests dans tests/test_client_demo.py, vus ROUGES d'abord
+  (ModuleNotFoundError) puis VERTS. Le test d'import vérifie en
+  sous-processus que client_demo ne charge ni torch ni customtkinter.
+  Les fixtures de serveur réel (test_serveur) sont réutilisées : port
+  éphémère, jeton de test, Moteur doublé, aucune génération réelle.
+- Flake de suite complète, racine identifiée : faulthandler montre un
+  thread de serveur socketserver bloqué dans tkinter/font.py __del__
+  (appel Tcl « font delete ») pendant que le thread principal attend la
+  fin du serveur de test. Cause : des objets Font fuités par
+  test_comparateur (racine Tk détruite en fin de module) sont collectés
+  par le GC dans le thread qui alloue, sans rapport avec eux.
+  Correctifs de banc : Font.__del__ neutralisé dans tests/conftest.py
+  (un test n'a rien à gagner à supprimer des polices) et attente du
+  premier dessin de test_comparateur bornée en temps (5 s) plutôt qu'en
+  essais (10), le flake « photo restée None » sous charge ayant reaparu
+  une fois sur huit exécutions. Vérification : la configuration qui
+  échouait (collection complète, -k restreint) rejouée 5 fois et la
+  suite complète 3 fois = 309 passed, aucun flake.
+
+### Non vérifié
+
+- Génération réelle à travers client_demo (vrai serveur lancé, vrai GPU,
+  vraie annulation pendant l'attente) : session de test manuel, étape 34.

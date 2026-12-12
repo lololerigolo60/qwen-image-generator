@@ -1320,3 +1320,30 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   pyflakes (2 avis préexistants moteur.py). Documentation : RECHERCHE.md
   §27. NON VERIFIE : génération réelle à travers l'API, usage
   simultané app + serveur sur la même file (test manuel, étape 34).
+- E29 (2026-12-12) : étape 29, client de démonstration. client_demo.py
+  (stdlib seule, urllib) : script plutôt que nœud ComfyUI (rang minimal
+  du plan ; ComfyUI n'est pas une dépendance du projet). Usage :
+  --prompt (requis), --url (défaut http://127.0.0.1:8765), --jeton
+  (défaut : api_jeton de config.json, la même clé que lit le serveur),
+  --out (défaut demo_<id>.png). Séquence : POST /generer puis sondage
+  GET /etat chaque seconde (borne _ATTENTE_MAX_S = 1800 s) puis
+  GET /images/<id> en binaire et écriture du PNG. En-tête X-Jeton sur
+  toutes les requêtes. Codes de sortie : 0 succès, 1 toute erreur (jeton
+  absent, 4xx avec le corps affiché, travail « echoue », serveur
+  injoignable, délai dépassé) ; HTTPError intercepté avant OSError (en
+  est une sous-classe), l'ordre des except est donc significatif. Deux
+  correctifs de banc découverts par la gate : (1) tests/conftest.py
+  neutralise tkinter.font.Font.__del__, preuve faulthandler du
+  12/12/2026 : une Font fuitée après destruction d'une racine Tk de test
+  (test_comparateur) est collectée par le GC dans le thread d'un serveur
+  HTTP de test sans rapport, où l'appel Tcl « font delete » bloque
+  plusieurs secondes et fait timeout une requête loopback triviale
+  (test_llm_local, échec 3/3 en suite complète) ; (2) test_comparateur :
+  l'attente du premier dessin passe d'un compte de 10 essais à une borne
+  de 5 s (photo restée None sous charge). Tests : 4 nouveaux dans
+  tests/test_client_demo.py (serveur réel sur port éphémère, fixtures
+  test_serveur réutilisées ; import sans torch ni Tk vérifié en
+  sous-processus) = 309 passed ; gate : py_compile 0, pyflakes (2 avis
+  préexistants moteur.py). Documentation : RECHERCHE.md §28.
+  NON VERIFIE : génération réelle via le client de démonstration contre
+  un serveur réel et un GPU réel (test manuel, étape 34).

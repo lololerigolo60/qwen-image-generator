@@ -3,6 +3,7 @@
 meme motif que test_ui.py qui instancie Application) : bascule de mode,
 bornes du zoom et du curseur, composition (A a gauche du curseur, B a
 droite ; cote a cote = meme chose avec les images cadrees a part)."""
+import time
 import tkinter
 
 import pytest
@@ -28,11 +29,12 @@ def _comparateur_pret(racine):
     b = Image.new("RGBA", (64, 32), "blue")
     fen = comparateur.FenetreComparateur(racine, a, b)
     # La mappe du canvas est asynchrone sous Windows : on boucle jusqu'a ce
-    # que fen._photo existe (premier dessin via <Configure>), 10 essais max.
-    for _ in range(10):
+    # que fen._photo existe (premier dessin via <Configure>). Delai borne
+    # plutot qu'un compte d'essais : sous charge, 10 mises a jour pouvaient
+    # ne suffire pas (flake du 12/12/2026, photo restee a None).
+    fin = time.monotonic() + 5.0
+    while fen._photo is None and time.monotonic() < fin:
         fen._fen.update()
-        if fen._photo is not None:
-            break
     return fen
 
 
