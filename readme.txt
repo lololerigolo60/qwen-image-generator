@@ -178,6 +178,4 @@ fois, generation coupée pendant l'operation, annulation possible.
   generation complete).
 - LM Studio n'a pas ete verifie en live (pas d'installation) ; le chemin
   OpenAI (/v1/models, /v1/chat/completions) est teste par doubles.
-- Les menus deroulants personnalises ne gerent pas la navigation clavier
-  (souris seulement).
 ================================================================================

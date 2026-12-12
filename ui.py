@@ -241,9 +241,38 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
         self.after(100, self._traiter_file)
         self.after(2000, self._rafraichir_memoire)
         self.after(2000, self._verifier_entree)
+        # Etape 31 : raccourcis clavier globaux. bind_all pour fonctionner
+        # quel que soit le widget focalisé ; les handlers s'effacent pendant
+        # qu'un menu déroulant est ouvert (ui_widgets.menus_ouverts).
+        self.bind_all("<Control-Return>", self._raccourci_generer)
+        self.bind_all("<Control-KP_Enter>", self._raccourci_generer)
+        self.bind_all("<Escape>", self._raccourci_annuler)
         # T3.1 : préremplit la liste des modèles LLM locaux au démarrage
         # (silencieux si aucun serveur ne répond ; message clair au clic).
         threading.Thread(target=self._thread_modeles_llm, daemon=True).start()
+
+    # ------------------------------------------------- Etape 31 : raccourcis
+
+    def _raccourci_generer(self, evt=None):
+        """Ctrl+Entrée : même point d'entrée que le bouton « Générer ».
+        Inactif si une opération est déjà en cours ou un menu ouvert."""
+        import ui_widgets
+        if ui_widgets.menus_ouverts() or self._occupe:
+            return "break"
+        self._demarrer_generation()
+        return "break"
+
+    def _raccourci_annuler(self, evt=None):
+        """Échap : annule l'opération en cours (même point que le bouton
+        « Annuler » ; la file stoppée garde ses travaux restants). Menu
+        déroulant ouvert : on ne casse pas, sa propre liaison Échap le
+        ferme ensuite."""
+        import ui_widgets
+        if ui_widgets.menus_ouverts():
+            return  # sans « break » : la liaison du menu s'exécute ensuite
+        if self._occupe:
+            self._annuler()
+        return "break"
 
     # ------------------------------------------------------------- interface
 

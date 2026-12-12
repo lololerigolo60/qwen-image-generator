@@ -1623,3 +1623,74 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 - Le chemin « fichier verrouillé » repose sur le contrat PermissionError
   d'os.rename sous Windows : non testé (un test stable exigerait de
   tenir un fichier ouvert sur Windows, fragile en CI).
+
+## §30 — Etape 31 : Clavier (12/12/2026)
+
+### Arbitrages
+
+- Navigation dans _MenuDeroulant : curseur + bordure (border_width /
+  border_color, API vérifiée dans le customtkinter 6.0.0 installé :
+  ctk_button.py accepte les deux) plutôt que fg_color, lisible en
+  thème clair comme sombre. Défilement vers l'entrée du curseur
+  approché par rangées uniformes (fractions i/n sur le canvas
+  interne) : suffisant tant que les entrées ont la même hauteur,
+  d'où le commentaire ponytail.
+- Les touches sont liées en bind_all pendant l'ouverture (même motif
+  que le clic-hors existant) : le menu est modal, les flèches /
+  Entrée / Échap doivent agir quel que soit le widget focalisé.
+  Vérifié dans la source installée : CTkButton ne lie AUCUNE touche
+  (que des bindings souris), donc pas de conflit avec un bouton
+  focalisé. Handlers en « break » pour que les liaisons enregistrées
+  avant (raccourcis globaux de l'app, au démarrage) ne se déclenchent
+  pas ; à l'inverse les handlers globaux rendent la main SANS break
+  quand un menu est ouvert, pour laisser sa liaison Échap fermer le
+  menu (les liaisons « all » s'exécutent dans l'ordre d'enregistrement).
+- Compteur global menus_ouverts (incrément dans _ouvrir, décrément
+  dans _fermer, les deux gardés par l'état ouvert/fermé) : seul signal
+  dont dispose l'app pour savoir qu'un menu custom est ouvert. Les
+  menus NATIFS CTkOptionMenu (résolution, scheduler...) ne sont pas
+  couverts (arbitrage : le plan ne vise que _MenuDeroulant).
+- Ctrl+Entrée = _demarrer_generation() et Échap = _annuler() : mêmes
+  points d'entrée que les boutons, aucune logique dupliquée. Garde
+  _occupe (vrai pendant génération, file ET téléchargement) contre le
+  double lancement et l'annulation hors service. Échap n'efface PAS
+  la file (contrairement au bouton « Annuler tout ») : le worker
+  s'arrête au prochain contrôle mais les travaux restent en attente
+  (non destructif). Variante <Control-KP_Enter> liée aussi (Entrée du
+  pavé numérique, keysym distinct sous Windows).
+- La limite « navigation clavier » du readme.txt §14 est supprimée dès
+  cette étape (sinon la doc serait fausse) ; la mise à jour complète
+  de la doc reste l'étape 33.
+
+### Test
+
+- TDD : 8 tests dans tests/test_clavier.py vus ROUGES d'abord
+  (attributs et fonctions absents), puis VERTS. Logique de menu au
+  stub (__new__ sans Tk, faux bouton / fenêtre / canvas, motif
+  test_ui.py) : clamping du curseur aux deux extrémités, bordure de
+  survol, défilement seulement quand l'entrée sort de la vue
+  (pytest.approx), Entrée choisit et ferme, Échap ferme sans choisir
+  et délie les quatre touches, décrémentation du compteur. Handlers
+  globaux sur stub SimpleNamespace : lancement, garde _occupe,
+  effacement menu ouvert (Échap rend None sans « break », Générer
+  rend « break »). Un test fenêtre réelle (ctk.CTk retirée) ouvre le
+  vrai menu : compteur, bordure du curseur via cget, navigation,
+  choix, fermeture, remise du compteur à zéro.
+- Piege de test : le stub de _MenuDeroulant ferme via _fermer, qui
+  décrémente le compteur global sans _ouvrir correspondant ; le
+  compteur passait a -1 et rendait menus_ouverts() vrai (test
+  global faussement « menu ouvert »). Isolation par monkeypatch dans
+  le test concerné ; en production le compteur ne peut pas descendre
+  sous zéro (_fermer est gardé par « fenêtre ouverte », et seule
+  _ouvrir ouvre).
+- Suite complète : 323 passed ; gate : py_compile 0, pyflakes clean
+  hors les 2 avis préexistants (moteur.py:1060, moteur.py:1389).
+
+### Non vérifié
+
+- Touches réellement pressées dans l'application en marche (vrais
+  événements Tk, fenêtre non retirée, menu ouvert à la souris) :
+  session de test manuel, étape 34.
+- Interaction Échap / Ctrl+Entrée avec les menus natifs
+  CTkOptionMenu et avec la zone de texte (les flèches déplacent aussi
+  le curseur de saisie : le menu est modal, cas marginal) : non testé.

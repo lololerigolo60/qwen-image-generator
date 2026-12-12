@@ -57,16 +57,29 @@ def _favori_choisi(choix, favoris):
     return None
 
 
+# Etape 31 : compte des menus deroulants ouverts. Les raccourcis globaux
+# de l'application (Ctrl+Entrée = générer, Échap = annuler ; cf. ui.py)
+# s'effacent tant qu'un menu en est a un, pour ne pas voler ses touches.
+_menus_ouverts = 0
+
+
+def menus_ouverts() -> int:
+    return _menus_ouverts
+
+
 class _MenuDeroulant:
     """Remplace CTkOptionMenu : la liste defile a la molette dans une
     fenetre pop-up. Les menus Tk n'ont pas de defilement (aucune notion
     de molette ni de hauteur limitee) ; 153 styles debordent l'ecran.
     API limitee au necessaire : configure(values=...), set(), get().
-    # ponytail: fermeture par clic-hors ou choix d'une entree seulement ;
-    # navigation clavier non geree."""
+    Etape 31 : navigation clavier dans la liste (fleches haut/bas,
+    Entree = choisir l'entree du curseur, Echap = fermer sans choisir).
+    # ponytail: defilement vers le curseur approché (rangées uniformes,
+    # fractions i/n) ; suffit tant que les entrees ont la meme hauteur."""
 
     _LARGEUR_LISTE = 400
     _HAUTEUR_LISTE_MAX = 300
+    _TOUCHES = ("<Up>", "<Down>", "<Return>", "<Escape>")  # etape 31
 
     def __init__(self, parent, largeur=140):
         self._commande = None
@@ -115,14 +128,31 @@ class _MenuDeroulant:
         def molette(evt):
             liste._parent_canvas.yview_scroll(int(-evt.delta / 120), "units")
 
+        self._boutons = []
         for v in self._valeurs:
             b = ctk.CTkButton(liste, text=v, anchor="w", height=26,
                               command=lambda v=v: self._choisir(v))
             b.pack(fill="x", padx=2, pady=1)
             b.bind("<MouseWheel>", molette)
+            self._boutons.append(b)
         liste.bind("<MouseWheel>", molette)
+        self._liste = liste
+        # Etape 31 : navigation clavier. bind_all comme pour le clic-hors :
+        # le menu est modal, les touches doivent agir quel que soit le
+        # widget focalisé ; les handlers renvoient « break » pour que les
+        # raccourcis globaux de l'app (ui.py) ne se déclenchent pas.
+        self._curseur = (self._valeurs.index(self._choix)
+                         if self._choix in self._valeurs else 0)
         self._fenetre = fen
         fen.bind_all("<Button-1>", self._cliquille_hors)
+        for seq, geste in zip(self._TOUCHES, (self._touche_haut,
+                                              self._touche_bas,
+                                              self._touche_entrer,
+                                              self._touche_echap)):
+            fen.bind_all(seq, geste)
+        self._survoler()
+        global _menus_ouverts
+        _menus_ouverts += 1
 
     def _cliquille_hors(self, evt):
         """Ferme au clic en dehors de la pop-up ET du bouton qui l'ouvre
@@ -134,12 +164,57 @@ class _MenuDeroulant:
             w = getattr(w, "master", None)
         self._fermer()
 
+    # ------------------------------------------------- Etape 31 : clavier
+
+    def _survoler(self):
+        """Bordure autour de l'entrée du curseur + défilement si elle est
+        hors de la vue."""
+        n = len(self._valeurs)
+        if not n:
+            return
+        can = self._liste._parent_canvas
+        for i, b in enumerate(self._boutons):
+            actif = i == self._curseur
+            b.configure(border_width=2 if actif else 0)
+            if actif:
+                b.configure(border_color="#d76b2f")  # lisible clair/sombre
+                d, f = can.yview()
+                if self._curseur / n < d:
+                    can.yview_moveto(self._curseur / n)
+                elif (self._curseur + 1) / n > f:
+                    can.yview_moveto((self._curseur + 1) / n - (f - d))
+
+    def _touche_haut(self, evt):
+        if self._valeurs:
+            self._curseur = max(0, self._curseur - 1)
+            self._survoler()
+        return "break"
+
+    def _touche_bas(self, evt):
+        if self._valeurs:
+            self._curseur = min(len(self._valeurs) - 1, self._curseur + 1)
+            self._survoler()
+        return "break"
+
+    def _touche_entrer(self, evt):
+        if self._valeurs:
+            self._choisir(self._valeurs[self._curseur])
+        return "break"
+
+    def _touche_echap(self, evt):
+        self._fermer()
+        return "break"
+
     def _fermer(self):
         if self._fenetre is None:
             return
         self._fenetre.unbind_all("<Button-1>")
+        for seq in self._TOUCHES:
+            self._fenetre.unbind_all(seq)
         self._fenetre.destroy()
         self._fenetre = None
+        global _menus_ouverts
+        _menus_ouverts -= 1
 
 
 # ------------------------------------- Boutons sur image (PNG sans texte)

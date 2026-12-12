@@ -1371,3 +1371,27 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   NON VERIFIE : génération réelle déclenchée par un dépôt dans entree/
   (test manuel, étape 34) ; le chemin « fichier verrouillé » repose sur
   le contrat PermissionError d'os.rename sous Windows, non testé.
+- E31 (2026-12-12) : étape 31, clavier. Navigation clavier dans
+  _MenuDeroulant (limite connue du readme.txt §14, retirée) : fleches
+  haut/bas déplacent un curseur (bordure orange sur l'entrée, défilement
+  approché si elle sort de la vue), Entrée choisit l'entrée du curseur,
+  Échap ferme sans choisir. Les touches sont liées en bind_all pendant
+  l'ouverture (le menu est modal : les touches doivent agir quel que
+  soit le widget focalisé, même motif que le clic-hors existant) et
+  déliées à la fermeture ; un compteur ui_widgets.menus_ouverts()
+  (incrémenté par _ouvrir, décrémenté par _fermer) signale aux
+  raccourcis globaux qu'un menu est ouvert. Raccourcis globaux (ui.py,
+  bind_all) : Ctrl+Entrée (variante pavé numérique comprise) = générer
+  via _demarrer_generation, le point d'entrée du bouton « Générer »,
+  inactif si _occupe ou menu ouvert ; Échap = annuler via _annuler, le
+  point d'entrée du bouton « Annuler », inactif si rien ne tourne ;
+  la file stoppée par Échap garde ses travaux restants (non
+  destructif, contrairement à « Annuler tout »). readme.txt §14 : la
+  ligne « limitation clavier » est supprimée (reste de la doc à
+  l'étape 33). Tests : 8 nouveaux dans tests/test_clavier.py (logique
+  de menu au stub, handlers globaux sur stub, + 1 test fenêtre réelle
+  pour _ouvrir / navigation / _fermer) = 323 passed ; gate : py_compile
+  0, pyflakes (2 avis préexistants moteur.py). Documentation :
+  RECHERCHE.md §30. NON VERIFIE : touches réellement pressées dans
+  l'application en marche (session manuelle, étape 34) ; interaction
+  Échap / Ctrl+Entrée avec les menus natifs CTkOptionMenu non testée.
