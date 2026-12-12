@@ -1464,3 +1464,20 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   tâche) ; tâche 5 (étape 39, optionnelle) sautée sur instruction
   utilisateur ; gate exécuté avec .venv/Scripts/python.exe (le python
   système n'a pas torch). Gate : pytest 334 passed (329 + 5).
+- E36 (2026-12-12) : étape 36, plan PLAN_COMFY_QWEN21 — ligne « Mode
+  créatif » dans le prompteur. Nouvelle ligne `_construire_zone_prompteur`
+  (après ligne_llm) : `option_mode_creatif` (CTkOptionMenu, titres des
+  modes type « texte » de modes_prompts.json, « (aucun) » si liste vide)
+  + bouton `bouton_mode_creatif` « Appliquer le mode » -> `_demarrer_mode`
+  (mêmes gardes que _demarrer_llm : prompt non vide, _occupe, _llm_occupe ;
+  mode introuvable -> statut citant modes_prompts.json, aucun thread).
+  `_thread_llm` gagne la surcharge `systeme=""` qui prime sur
+  `systeme_de_style(style)` ; le gabarit du mode passe par l'aperçu
+  avant/après existant (llm_resultat). `_fin_llm` réactive le nouveau
+  bouton. Helper `_faux_app_llm_occupe` étendu (file=Queue,
+  option_mode_creatif, bouton_mode_creatif — les tests du plan
+  accédaient à app.file, absent du helper : arbitrage mineur consigné
+  au ledger) ; la boucle « refus pendant une opération en cours » couvre
+  `_demarrer_mode`. Tests : 4 nouveaux = 338 passed ; pyflakes : mêmes
+  2 avis préexistants de tests/test_ui.py (lignes décalées), aucun
+  nouvel avis. Gate : pytest 338 passed (334 + 4).

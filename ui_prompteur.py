@@ -56,6 +56,22 @@ class PrompteurMixin:
             ligne_llm, text="Suggérer un négatif", width=130,
             command=self._demarrer_negatif)
         self.bouton_negatif.pack(side="left", padx=(6, 0))
+        # Etape 36 : modes créatifs (gabarits ComfyUI, modes_prompts.json).
+        # Seuls les modes « texte » sont au menu (les modes « image »
+        # s'branchent à l'étape 37) ; la ligne est pleine comme les autres.
+        ligne_modes = ctk.CTkFrame(s, fg_color="transparent")
+        ligne_modes.pack(fill="x", padx=8, pady=(4, 0))
+        ctk.CTkLabel(ligne_modes, text="Mode créatif :", anchor="w").pack(
+            side="left")
+        modes_texte = [m["titre"] for m in prompts_lib.charger_modes()
+                       if m["type"] == "texte"]
+        self.option_mode_creatif = ctk.CTkOptionMenu(
+            ligne_modes, values=modes_texte or ["(aucun)"], width=200)
+        self.option_mode_creatif.pack(side="left", padx=(6, 0))
+        self.bouton_mode_creatif = ctk.CTkButton(
+            ligne_modes, text="Appliquer le mode", width=140,
+            command=self._demarrer_mode)
+        self.bouton_mode_creatif.pack(side="left", padx=(6, 0))
         # Modification du prompt sur instruction (LLM local) : le résultat
         # passe par l'aperçu avant/après existant (« Appliquer »).
         ligne_modif = ctk.CTkFrame(s, fg_color="transparent")
@@ -176,13 +192,49 @@ class PrompteurMixin:
                   self._reglages.get("llm_serveur", "")),
             daemon=True).start()
 
-    def _thread_llm(self, prompt, modele, style, traduire=False, serveur=""):
+    def _demarrer_mode(self):
+        """Bouton « Appliquer le mode » (étape 36) : le mode créatif
+        sélectionné remplace le style du prompteur par son gabarit ComfyUI.
+        Mêmes gardes que _demarrer_llm ; le résultat passe par l'aperçu
+        avant/après existant (llm_resultat)."""
+        prompt = self.texte_prompt.get("1.0", "end").strip()
+        if not prompt:
+            self._statut("Prompteur IA : saisissez d'abord un prompt.")
+            return
+        if self._occupe:
+            self._statut("Prompteur IA : opération en cours, réessayez après.")
+            return
+        if self._llm_occupe:
+            self._statut("Prompteur IA : opération déjà en cours.")
+            return
+        titre = self.option_mode_creatif.get()
+        mode = next((m for m in prompts_lib.charger_modes()
+                     if m["titre"] == titre and m["type"] == "texte"), None)
+        if mode is None:
+            self._statut("Mode créatif introuvable : modes_prompts.json "
+                         "absent ou incomplet.")
+            return
+        self._llm_occupe = True
+        self._etat_boutons(True)
+        self._annulation_llm.clear()
+        self.bouton_mode_creatif.configure(state="disabled")
+        self._statut(f"Prompteur IA : mode « {titre} »…")
+        threading.Thread(
+            target=self._thread_llm,
+            args=(prompt, self.option_modele_llm.get(), "", False,
+                  self._reglages.get("llm_serveur", ""), mode["systeme"]),
+            daemon=True).start()
+
+    def _thread_llm(self, prompt, modele, style, traduire=False, serveur="",
+                    systeme=""):
         """Thread : appelle le LLM local. Ne lit AUCUN widget (l'instantané
         vient de _demarrer_llm) ; tout passe par self.file. L'annulation est
         vérifiée avant l'appel et sur le résultat (urllib non interruptible).
         T3.2 : `traduire` ajoute un premier appel FR->EN avant le style.
         Tâche 8 : `serveur` (clé de SERVEURS) est résolu par resoudre_serveur
-        avec repli sur le premier serveur joignable."""
+        avec repli sur le premier serveur joignable.
+        `systeme` (étape 36) : surcharge du prompt système, prime sur le
+        style."""
         try:
             url = llm_local.resoudre_serveur(serveur, timeout=3)
             modeles = llm_local.lister_modeles(url)
@@ -207,7 +259,8 @@ class PrompteurMixin:
                     self.file.put(("llm_annule",))
                     return
             texte = llm_local.discuter(
-                url, modele, llm_local.systeme_de_style(style), utilisateur,
+                url, modele,
+                (systeme or llm_local.systeme_de_style(style)), utilisateur,
                 annulation=self._annulation_llm)
             if self._annulation_llm.is_set():
                 self.file.put(("llm_annule",))
@@ -496,6 +549,7 @@ class PrompteurMixin:
         self.bouton_modifier_llm.configure(state="normal")
         self.bouton_decrire.configure(state="normal")
         self.bouton_serie.configure(state="normal")
+        self.bouton_mode_creatif.configure(state="normal")
 
     def _afficher_apercu_llm(self, avant, apres):
         """Aperçu avant/après du prompteur avec bouton « Appliquer »."""

@@ -554,6 +554,7 @@ class _FauxThreadLLM:
 def _faux_app_llm_occupe(monkeypatch, occupe_llm):
     """Faux self pour les gardes « prompteur déjà en cours » ; le Thread
     est doublé, aucun appel réseau ni vrai thread n'est possible."""
+    import queue
     import threading
     from types import SimpleNamespace
 
@@ -564,6 +565,7 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
     boutons = SimpleNamespace(
         configure=lambda **k: None)
     return SimpleNamespace(
+        file=queue.Queue(),
         _occupe=False, _llm_occupe=occupe_llm,
         _reglages={},
         texte_prompt=SimpleNamespace(
@@ -574,6 +576,10 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         bouton_ameliorer=boutons, bouton_negatif=boutons,
         bouton_modifier_llm=boutons, bouton_decrire=boutons,
         bouton_serie=boutons,
+        # Etape 36 : la ligne « Mode créatif » (boutons + menu des modes
+        # texte) ; _fin_llm reactive bouton_mode_creatif comme les autres.
+        option_mode_creatif=SimpleNamespace(get=lambda: "Photo réaliste"),
+        bouton_mode_creatif=boutons,
         option_modele_llm=SimpleNamespace(get=lambda: "m1"),
         option_style_llm=SimpleNamespace(get=lambda: "réaliste"),
         case_traduire=SimpleNamespace(get=lambda: False),
@@ -597,10 +603,76 @@ def test_llm_deja_en_cours_refuse_un_deuxieme_operation(monkeypatch):
     for methode in (ui.Application._demarrer_llm,
                     ui.Application._demarrer_negatif,
                     ui.Application._demarrer_modification,
-                    ui.Application._demarrer_serie):
+                    ui.Application._demarrer_serie,
+                    ui.Application._demarrer_mode):   # etape 36
         app = _faux_app_llm_occupe(monkeypatch, True)
         methode(app)
         assert _FauxThreadLLM.lances == [], methode.__name__
+
+
+def test_thread_llm_systeme_prioritaire(monkeypatch):
+    """Etape 36 : la surcharge `systeme` prime sur le style (modes créatifs)."""
+    import llm_local
+    import ui
+    app = _faux_app_llm()
+    systemes = []
+    monkeypatch.setattr(llm_local, "premier_serveur", lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "lister_modeles", lambda *a, **k: ["m1"])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda url, modele, systeme, utilisateur, **k:
+                        systemes.append(systeme) or "prompt du mode")
+    ui.Application._thread_llm(app, "un chat", "m1", "réaliste",
+                               systeme="SYS MODE")
+    assert systemes == ["SYS MODE"]
+    assert app.file.get_nowait() == ("llm_modeles", ["m1"], "")
+    assert app.file.get_nowait() == ("llm_resultat", "un chat", "prompt du mode")
+
+
+def test_demarrer_mode_lance_avec_le_systeme_du_mode(monkeypatch):
+    """Un clic sur « Appliquer le mode » : instantané du prompt, thread sur
+    _thread_llm avec le gabarit du mode en dernier argument, état occupé."""
+    import prompts_lib
+    import ui
+    modes = [{"id": "photo", "titre": "Photo réaliste", "type": "texte",
+              "systeme": "GABARIT PHOTO"}]
+    monkeypatch.setattr(prompts_lib, "charger_modes", lambda *a, **k: modes)
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    etats = []
+    app._etat_boutons = lambda occupe: etats.append(occupe)
+    ui.Application._demarrer_mode(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert app._llm_occupe is True
+    assert etats == [True]
+    args = _FauxThreadLLM.lances[0]
+    assert args[0] == "un chat"          # prompt en instantané
+    assert args[-1] == "GABARIT PHOTO"   # gabarit du mode
+    assert app.file.empty()
+
+
+def test_demarrer_mode_mode_absent_statut(monkeypatch):
+    """Review Focus 1 : modes_prompts.json absent -> statut clair, pas de thread."""
+    import prompts_lib
+    import ui
+    monkeypatch.setattr(prompts_lib, "charger_modes", lambda *a, **k: [])
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    statuts = []
+    app._statut = statuts.append
+    ui.Application._demarrer_mode(app)
+    assert _FauxThreadLLM.lances == []
+    assert statuts and "modes_prompts.json" in statuts[-1]
+
+
+def test_fin_llm_reactive_le_bouton_mode(monkeypatch):
+    """Review Focus 3 : _fin_llm réactive bouton_mode_creatif (sinon mort
+    après la première opération)."""
+    from types import SimpleNamespace
+    import ui
+    app = _faux_app_llm_occupe(monkeypatch, True)
+    etats_btn = []
+    app.bouton_mode_creatif = SimpleNamespace(
+        configure=lambda **k: etats_btn.append(k))
+    ui.Application._fin_llm(app)
+    assert {"state": "normal"} in etats_btn
 
 
 def test_demarrer_llm_marque_occupe_et_coupe_la_generation(monkeypatch):
