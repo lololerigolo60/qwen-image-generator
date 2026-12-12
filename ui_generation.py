@@ -26,7 +26,17 @@ except ImportError as exc:  # dépendance manquante -> message lisible
 import configuration
 import grille
 import historique
+import prompts_lib
+from ui_prompteur import SENTINELLE_DESCRIPTOR  # étape 42 : pas de cycle (ui_prompteur n'importe pas ui_generation)
 from PIL import Image
+
+
+def _titres_modes_descripteur():
+    """Etape 42 : titres des modes éligibles au descripteur d'image
+    (les 13 : « texte » + « image ») ; le gabarit i2i est réservé à
+    « Réécrire le prompt » (onglet Édition) et en est exclu."""
+    return [m["titre"] for m in prompts_lib.charger_modes()
+            if m["type"] in ("texte", "image")]
 
 
 class GenerationMixin:
@@ -43,6 +53,36 @@ class GenerationMixin:
         self.texte_prompt = ctk.CTkTextbox(s, height=110)
         self.texte_prompt.pack(fill="x", padx=8)
         self.texte_prompt.bind("<FocusOut>", lambda e: self._sauver_config())
+
+        # Etapes 41-42 : descripteur d'image (prompt de description fin
+        # dédié ou mode créatif comme angle de description) ; résultat
+        # dans une fenêtre sous le bloc, copiable dans le prompt ou non.
+        self._chemin_descriptor = ""
+        ctk.CTkLabel(s, text="Descripteur d'image", anchor="w",
+                     font=ctk.CTkFont(size=12)).pack(fill="x", padx=8,
+                                                     pady=(8, 0))
+        ligne_descriptor = ctk.CTkFrame(s, fg_color="transparent")
+        ligne_descriptor.pack(fill="x", padx=8, pady=(2, 0))
+        self.bouton_choisir_descriptor = ctk.CTkButton(
+            ligne_descriptor, text="Choisir une image…", width=140,
+            command=self._choisir_image_descriptor)
+        self.bouton_choisir_descriptor.pack(side="left")
+        self.option_mode_descriptor = ctk.CTkOptionMenu(
+            ligne_descriptor,
+            values=[SENTINELLE_DESCRIPTOR] + _titres_modes_descripteur(),
+            width=200)
+        self.option_mode_descriptor.pack(side="left", padx=(6, 0))
+        self.bouton_descriptor = ctk.CTkButton(
+            ligne_descriptor, text="Décrire", width=100,
+            command=self._demarrer_descriptor)
+        self.bouton_descriptor.pack(side="left", padx=(6, 0))
+        self.zone_descriptor_resultat = ctk.CTkTextbox(
+            s, height=70, state="disabled")
+        self.zone_descriptor_resultat.pack(fill="x", padx=8, pady=(4, 0))
+        self.bouton_copier_descriptor = ctk.CTkButton(
+            s, text="Copier dans le prompt", width=170,
+            command=self._copier_descriptor)
+        self.bouton_copier_descriptor.pack(anchor="w", padx=8, pady=(2, 4))
 
         ctk.CTkLabel(
             s, anchor="w",
@@ -246,6 +286,21 @@ class GenerationMixin:
         self.libelle_memoire = ctk.CTkLabel(s, text="VRAM : …", anchor="w",
                                             font=ctk.CTkFont(size=11))
         self.libelle_memoire.pack(fill="x", padx=8, pady=(0, 12))
+
+    def _choisir_image_descriptor(self):
+        """Bouton « Choisir une image… » du descripteur (étape 42) :
+        boîte de dialogue fichier ; chemin instantané (le thread ne lit
+        jamais les widgets). Pas de glisser-déposer (ruling ui_galerie
+        T1.2)."""
+        from tkinter import filedialog  # import paresseux : convention du module
+        chemin = filedialog.askopenfilename(
+            parent=self, title="Choisir une image à décrire",
+            filetypes=[("Images", "*.png *.jpg *.jpeg *.webp")],
+            initialdir=self._reglages.get("dossier_sortie") or None)
+        if chemin:
+            self._chemin_descriptor = chemin
+            self._statut(f"Descripteur : image choisie "
+                         f"({os.path.basename(chemin)}).")
 
     # ---------------------------------------------------------------- T2.5 : grille
 

@@ -176,6 +176,11 @@ fois, generation coupée pendant l'operation, annulation possible.
   image") ; resultat propose via l'apercu avant/apres.
 - Selection du modele local (liste des modeles installés sur Ollama ou
   LM Studio, rafraichie au lancement et a la demande).
+- DESCRIPTEUR D'IMAGE (étapes 41-42) : sous le prompt (onglet Génération),
+  choisir une image (bouton), la décrire avec le prompt de description dédié
+  (très précis, très détaillé) ou un des 13 modes créatifs comme angle de
+  description (adaptation au style imposé, pas fidélité) ; résultat dans une
+  fenêtre dédiée, « Copier dans le prompt » remplace le prompt ou non.
 
 
 10. BIBLIOTHEQUE DE PROMPTS ET DE STYLES
@@ -315,8 +320,9 @@ fois, generation coupée pendant l'operation, annulation possible.
   1024, sans erreur). Les fonctions ajoutees depuis (estimation VRAM,
   apercu intermediere, repli anti-OOM, Édition, comparateur, planche,
   vision locale, wildcards, série LLM, CLI, API, dossier surveille,
-  clavier, tags, modes créatifs ComfyUI, réécriture i2i) sont verifiees
-  par tests (doubles, 346 au total) mais PAS par generation reelle :
+  clavier, tags, modes créatifs ComfyUI, réécriture i2i, descripteur
+  d'image) sont verifiees par tests (doubles, 356 au total) mais PAS par
+  generation reelle :
   session de test manuel a faire.
 - L'estimation de VRAM est un calibrage par exces (7,0 Go/Mpx), pas une
   mesure : a retalonner apres des generations reelles.

@@ -55,7 +55,7 @@ Le bouton « Libérer la mémoire » relâche la VRAM (le modèle se recharge à
 Poids `Qwen/Qwen-Image-2.1` sous licence **qwen-research : usage recherche uniquement, pas d'usage
 commercial**. (Le code de l'application lui-même n'a pas de licence définie.)
 
-## Fonctions avancées (étapes 12 à 40)
+## Fonctions avancées (étapes 12 à 42)
 
 Détail complet dans `readme.txt`. Ajouts : estimation de VRAM avant génération et repli anti-OOM
 (tiling forcé, decodage séparé) ; aperçu intermédiaire pendant la génération ; onglet « Édition »
@@ -68,7 +68,7 @@ navigation dans les menus) ; tags d'images ; CLI headless (`cli.py`) ; API HTTP 
 (`serveur.py`, 127.0.0.1, jeton) avec client de démonstration (`client_demo.py`) ; modes créatifs
 d'après le workflow ComfyUI Qwen 2.1 (« Mode créatif » : 11 gabarits texte + 2 analyses d'image,
 étapes 36-37), « Réécrire le prompt » (réécriture i2i, étapes 38) et preset livré « ComfyUI 2.1 »
-(étape 40).
+(étape 40), descripteur d'image sous le prompt (étapes 41-42).
 
 ## Non testé / limites
 

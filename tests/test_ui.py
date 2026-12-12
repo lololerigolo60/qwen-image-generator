@@ -1830,3 +1830,22 @@ def test_fin_llm_reactive_le_bouton_descriptor(monkeypatch):
         configure=lambda **k: etats_btn.append(k))
     ui.Application._fin_llm(app)
     assert {"state": "normal"} in etats_btn
+
+
+# --------------------------- etape 42 : descripteur d'image (interface)
+
+def test_titres_modes_descripteur_filtre_i2i(monkeypatch):
+    """Review Focus 4 : le menu du descripteur liste les 13 modes
+    (texte + image) ; le gabarit i2i (réécriture, onglet Édition) en est
+    exclu."""
+    import prompts_lib
+    import ui_generation
+    modes = [{"id": "photo", "titre": "Photo réaliste", "type": "texte",
+              "systeme": "G1"},
+             {"id": "sujet_seul", "titre": "Seulement le sujet",
+              "type": "image", "systeme": "G2"},
+             {"id": "reecriture_i2i", "titre": "Réécrire le prompt",
+              "type": "i2i", "systeme": "G3"}]
+    monkeypatch.setattr(prompts_lib, "charger_modes", lambda *a, **k: modes)
+    assert ui_generation._titres_modes_descripteur() == [
+        "Photo réaliste", "Seulement le sujet"]

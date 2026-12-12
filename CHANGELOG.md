@@ -1534,3 +1534,20 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   `_faux_app_llm_occupe` étendu (Ruling : + _thread_descriptor no-op).
   9 tests nouveaux (1 llm_local + 8 ui) ; suite : `pytest -q` → 355/355 ;
   widgets et docs à l'étape 42.
+- E42 (2026-12-12) : étape 42, descripteur d'image — INTERFACE + docs (plan
+  PLAN_DESCRIPTOR.md, design DESIGN_DESCRIPTOR.md) : bloc sous le prompt
+  dans l'onglet Génération (`ui_generation._construire_zone_generation`) :
+  « Choisir une image… » (filedialog ; chemin instantané dans
+  `_chemin_descriptor`), menu `option_mode_descriptor` (sentinelle
+  « (aucun) » + les 13 titres via `_titres_modes_descripteur()`, gabarit
+  i2i exclu), « Décrire » (`_demarrer_descriptor`, étape 41), fenêtre de
+  résultat lecture seule (`zone_descriptor_resultat`) et « Copier dans le
+  prompt » (`_copier_descriptor`) ; `SENTINELLE_DESCRIPTOR` importé en tête
+  de `ui_generation` (pas de cycle : ui_prompteur n'importe pas
+  ui_generation) ; documentation readme.txt (puce « Descripteur d'image »
+  en section 9 ; section 19 : décompte 346 -> 356 et « descripteur
+  d'image » ajouté à la liste testée mais pas réellement exécutée) et
+  README.md (titre « étapes 12 à 42 », fonction citée en fin de liste ;
+  la ligne « 327 au total » n'est PAS touchée : minor différé M4, décision
+  utilisateur) ; 1 test nouveau (test_titres_modes_descripteur_filtre_i2i) ;
+  suite : `pytest -q` → 356/356.
