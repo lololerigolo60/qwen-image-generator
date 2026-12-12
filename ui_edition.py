@@ -15,7 +15,10 @@ de sortie est celle de la DERNIÈRE image arrondie à 32
 (moteur.taille_sortie_reference, RECHERCHE.md §7.3/§13) et l'instruction
 devient le prompt, pour que l'historique reste cohérent.
 """
+import llm_local
 import os
+import prompts_lib
+import threading
 from tkinter import messagebox
 
 try:
@@ -76,10 +79,20 @@ class EditionMixin:
         self.champ_instruction = ctk.CTkTextbox(s_edition, height=70)
         self.champ_instruction.pack(fill="x", padx=8)
 
+        # Etape 38 : réécriture i2i (gabarit ComfyUI « Text (System Prompt) »,
+        # mode id « reecriture_i2i ») : l'instruction devient un prompt
+        # détaillé ; l'aperçu avant/après cible champ_instruction.
+        ligne_actions_edition = ctk.CTkFrame(s_edition, fg_color="transparent")
+        ligne_actions_edition.pack(pady=8)
+        self.bouton_recrire = ctk.CTkButton(
+            ligne_actions_edition, text="Réécrire le prompt", width=150,
+            command=self._demarrer_reecriture)
+        self.bouton_recrire.pack(side="left", padx=6)
         # bouton_edition : état coupé pendant la génération (_etat_boutons).
         self.bouton_edition = ctk.CTkButton(
-            s_edition, text="Générer (édition)", command=self._lancer_edition)
-        self.bouton_edition.pack(pady=8)
+            ligne_actions_edition, text="Générer (édition)",
+            command=self._lancer_edition)
+        self.bouton_edition.pack(side="left", padx=6)
         self._rafraichir_liste_edition()
 
     # ------------------------------------------------- dépôt / liste d'images
@@ -170,3 +183,68 @@ class EditionMixin:
             return
         self._demarrer_generation(prompt_force=instruction,
                                   images_ref=list(self._images_edition))
+
+    # ------------------------------------------------ réécriture i2i (etape 38)
+
+    def _demarrer_reecriture(self):
+        """Bouton « Réécrire le prompt » : l'instruction du champ devient un
+        prompt détaillé via le gabarit i2i ComfyUI. Mêmes gardes que
+        _demarrer_llm (état occupé partagé) ; le résultat passe par
+        l'aperçu avant/après existant avec « Appliquer » ciblé sur
+        champ_instruction (message llm_reecriture)."""
+        instruction = self.champ_instruction.get("1.0", "end").strip()
+        if not instruction:
+            self._statut("Édition : saisissez d'abord une instruction.")
+            return
+        if self._occupe:
+            self._statut("Édition : opération en cours, réessayez après.")
+            return
+        if self._llm_occupe:
+            self._statut("Édition : opération déjà en cours.")
+            return
+        mode = next((m for m in prompts_lib.charger_modes()
+                     if m["id"] == "reecriture_i2i"), None)
+        if mode is None:
+            self._statut("Réécriture impossible : mode « reecriture_i2i » "
+                         "absent de modes_prompts.json.")
+            return
+        self._llm_occupe = True
+        self._etat_boutons(True)
+        self._annulation_llm.clear()
+        self.bouton_recrire.configure(state="disabled")
+        self._statut("Édition : réécriture i2i en cours…")
+        threading.Thread(
+            target=self._thread_reecriture,
+            args=(instruction, self.option_modele_llm.get(),
+                  self._reglages.get("llm_serveur", ""), mode["systeme"]),
+            daemon=True).start()
+
+    def _thread_reecriture(self, instruction, modele, serveur="",
+                           systeme=""):
+        """Thread : réécriture i2i vers le LLM local. Mêmes règles que
+        _thread_negatif (aucun widget lu, file uniquement, annulation
+        vérifiée) ; poste llm_reecriture (instruction d'origine + texte
+        réécrit) pour l'aperçu avant/après ciblé champ_instruction."""
+        try:
+            url = llm_local.resoudre_serveur(serveur, timeout=3)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            texte = llm_local.discuter(url, modele, systeme, instruction,
+                                       annulation=self._annulation_llm)
+            if self._annulation_llm.is_set():
+                self.file.put(("llm_annule",))
+                return
+            self.file.put(("llm_reecriture", instruction, texte))
+        except llm_local.LlmAnnulee:
+            self.file.put(("llm_annule",))
+        except llm_local.LlmError as exc:
+            self.file.put(("llm_erreur", str(exc)))
+
+    def _appliquer_reecriture(self, texte):
+        """« Appliquer » de l'aperçu de réécriture : écrit le prompt détaillé
+        dans champ_instruction et sauvegarde la configuration."""
+        self.champ_instruction.delete("1.0", "end")
+        self.champ_instruction.insert("1.0", texte)
+        self._sauver_config()
+        self._statut("Édition : instruction réécrite appliquée.")

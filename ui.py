@@ -413,6 +413,13 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
             self._fin_llm()
             self._afficher_apercu_llm(element[1], element[2])
             self._statut("Prompteur IA : proposition prête.")
+        elif genre == "llm_reecriture":
+            # Etape 38 : réécriture i2i pour l'onglet Édition : même aperçu
+            # avant/après, mais « Appliquer » cible champ_instruction.
+            self._fin_llm()
+            self._afficher_apercu_llm(element[1], element[2],
+                                      appliquer=self._appliquer_reecriture)
+            self._statut("Prompteur IA : proposition prête.")
         elif genre == "llm_erreur":
             # Critère T3.1 : message clair et PAS de fenêtre traceback -- le
             # reste de l'application n'est pas affecté.

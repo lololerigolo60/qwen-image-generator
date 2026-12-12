@@ -1492,3 +1492,14 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   Tests : 4 nouveaux = 342 passed ; pyflakes : mêmes 2 avis
   préexistants de tests/test_ui.py (lignes décalées), aucun nouvel
   avis. Gate : pytest 342 passed (338 + 4).
+- E38 (2026-12-12) : étape 38, bouton « Réécrire le prompt » dans l'onglet
+  Édition (gabarit i2i ComfyUI « Text (System Prompt) », mode
+  `reecriture_i2i` de modes_prompts.json). Nouveau message de file
+  `llm_reecriture` (instruction d'origine + texte réécrit) ;
+  `_afficher_apercu_llm` accepte `appliquer=None` (cible personnalisée ;
+  défaut : texte_prompt, inchangé) — l'aperçu de réécriture écrit dans
+  champ_instruction via `_appliquer_reecriture` ; `_fin_llm` réactive
+  `bouton_recrire`. Helpers/imports : `ui_edition.py` gagne threading,
+  llm_local, prompts_lib. Tests : 3 nouveaux = 345 passed ; pyflakes :
+  mêmes 2 avis préexistants de tests/test_ui.py (lignes décalées), aucun
+  nouvel avis. Gate : pytest 345 passed (342 + 3).

@@ -580,6 +580,7 @@ def _faux_app_llm_occupe(monkeypatch, occupe_llm):
         # texte) ; _fin_llm reactive bouton_mode_creatif comme les autres.
         option_mode_creatif=SimpleNamespace(get=lambda: "Photo réaliste"),
         bouton_mode_creatif=boutons,
+        bouton_recrire=boutons,   # etape 38 (réécriture i2i, onglet Édition)
         option_modele_llm=SimpleNamespace(get=lambda: "m1"),
         option_style_llm=SimpleNamespace(get=lambda: "réaliste"),
         case_traduire=SimpleNamespace(get=lambda: False),
@@ -718,6 +719,74 @@ def test_demarrer_mode_image_exige_une_selection(monkeypatch):
     assert app._llm_occupe is True
     assert _FauxThreadLLM.lances[0][0] == "a.png"
     assert _FauxThreadLLM.lances[0][-1] == "GAB IMAGE"
+
+
+def test_thread_reecriture_poste_llm_reecriture(monkeypatch):
+    """Etape 38 : le thread de réécriture poste « llm_reecriture » avec
+    l'instruction d'origine en avant ; le gabarit i2i est utilisé."""
+    import llm_local
+    import ui
+    app = _faux_app_llm()
+    systemes = []
+    monkeypatch.setattr(llm_local, "premier_serveur", lambda *a, **k: "http://x")
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda url, modele, systeme, utilisateur, **k:
+                        systemes.append(systeme) or "prompt réécrit")
+    ui.Application._thread_reecriture(app, "une instruction", "m1",
+                                      systeme="GABARIT I2I")
+    assert systemes == ["GABARIT I2I"]
+    assert app.file.get_nowait() == ("llm_reecriture", "une instruction",
+                                     "prompt réécrit")
+    assert app.file.empty()
+
+def test_consommateur_llm_reecriture_cible_instruction():
+    """Review Focus 4 : la branche « llm_reecriture » appelle _fin_llm puis
+    ouvre l'aperçu avec un « Appliquer » ciblé sur champ_instruction (et non
+    texte_prompt)."""
+    from types import SimpleNamespace
+    import ui
+    actions = []
+    app = SimpleNamespace(
+        _fin_llm=lambda: actions.append("fin"),
+        _afficher_apercu_llm=lambda avant, apres, appliquer=None:
+            actions.append(("apercu", avant, apres, appliquer)),
+        _statut=lambda m: None,
+        _sauver_config=lambda: actions.append("sauver"),
+        champ_instruction=SimpleNamespace(
+            delete=lambda *a: actions.append(("delete",)),
+            insert=lambda i, t: actions.append(("insert", i, t))),
+    )
+    app._appliquer_reecriture = (
+        lambda t: ui.Application._appliquer_reecriture(app, t))
+    ui.Application._traiter_element(
+        app, ("llm_reecriture", "avant", "apres"), SimpleNamespace())
+    assert actions[0] == "fin"
+    _, avant, apres, appliquer = actions[1]
+    assert (avant, apres) == ("avant", "apres")
+    appliquer("TEXTE")
+    assert ("delete",) in actions and ("insert", "1.0", "TEXTE") in actions
+    assert "sauver" in actions
+
+def test_demarrer_reecriture_gardes(monkeypatch):
+    """Instruction vide, LLM occupé ou mode i2i absent : statut, pas de thread."""
+    from types import SimpleNamespace
+    import prompts_lib
+    import ui
+    monkeypatch.setattr(prompts_lib, "charger_modes",
+                        lambda *a, **k: [{"id": "reecriture_i2i",
+                                          "titre": "Réécriture i2i",
+                                          "type": "i2i", "systeme": "G"}])
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    app.champ_instruction = SimpleNamespace(get=lambda *a: "")
+    statuts = []
+    app._statut = statuts.append
+    ui.Application._demarrer_reecriture(app)      # instruction vide
+    assert _FauxThreadLLM.lances == []
+    assert statuts and "instruction" in statuts[-1]
+    app.champ_instruction = SimpleNamespace(get=lambda *a: "une demande")
+    app._llm_occupe = True
+    ui.Application._demarrer_reecriture(app)      # LLM occupé
+    assert _FauxThreadLLM.lances == []
 
 
 def test_demarrer_llm_marque_occupe_et_coupe_la_generation(monkeypatch):

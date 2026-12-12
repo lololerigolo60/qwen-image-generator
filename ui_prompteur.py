@@ -568,9 +568,12 @@ class PrompteurMixin:
         self.bouton_decrire.configure(state="normal")
         self.bouton_serie.configure(state="normal")
         self.bouton_mode_creatif.configure(state="normal")
+        self.bouton_recrire.configure(state="normal")   # etape 38
 
-    def _afficher_apercu_llm(self, avant, apres):
-        """Aperçu avant/après du prompteur avec bouton « Appliquer »."""
+    def _afficher_apercu_llm(self, avant, apres, appliquer=None):
+        """Aperçu avant/après du prompteur avec bouton « Appliquer ».
+        `appliquer` (étape 38) : cible personnalisée — si fourni, « Appliquer »
+        l'appelle avec le texte APRÈS au lieu d'écrire dans texte_prompt."""
         fenetre = ctk.CTkToplevel(self)
         fenetre.title("Prompteur IA — aperçu")
         fenetre.geometry("760x480")
@@ -587,7 +590,11 @@ class PrompteurMixin:
         zone_apres.insert("1.0", apres)
         zone_apres.configure(state="disabled")
 
-        def appliquer():
+        def valider():
+            if appliquer is not None:
+                appliquer(apres)
+                fenetre.destroy()
+                return
             self.texte_prompt.delete("1.0", "end")
             self.texte_prompt.insert("1.0", apres)
             self._sauver_config()
@@ -596,7 +603,7 @@ class PrompteurMixin:
 
         ligne = ctk.CTkFrame(fenetre, fg_color="transparent")
         ligne.pack(pady=8)
-        ctk.CTkButton(ligne, text="Appliquer", command=appliquer).pack(
+        ctk.CTkButton(ligne, text="Appliquer", command=valider).pack(
             side="left", padx=6)
         ctk.CTkButton(ligne, text="Fermer", fg_color="#8a4b4b",
                       command=fenetre.destroy).pack(side="left", padx=6)
