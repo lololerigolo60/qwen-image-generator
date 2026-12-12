@@ -527,3 +527,100 @@ def test_liberer_memoire_serveur_injoignable():
 
     assert llm_local.liberer_memoire(f"http://127.0.0.1:{_port_mort()}",
                                      timeout=1) == 0
+
+
+# --------------------- etape 23 : « verifier le texte des affiches » (vision)
+
+def test_extraire_texts_cites():
+    """Le texte demande est cite (guillemets FR «...», doubles "...",
+    courbes “...” — convention du style « affiche / texte »). L'apostrophe
+    simple N'est PAS une citation (apostrophes françaises). Ordre d'origine,
+    doublons retires, segments < 2 caracteres ignores."""
+    import llm_local
+    f = llm_local.extraire_texts_cites
+    assert f("Affiche « Bonjour » en rouge") == ["Bonjour"]
+    assert f('poster "Hello" world') == ["Hello"]
+    assert f("carte “Salut” ici") == ["Salut"]
+    assert f("l'image de l'affiche n'est pas une citation") == []
+    assert f("rien à citer") == []
+    assert f("« Chat » et « Chat » et « Chien »") == ["Chat", "Chien"]
+    assert f("«  Billet  »") == ["Billet"]
+    assert f("« a »") == []
+    assert f("") == []
+
+
+def test_systeme_verification_texte_existe():
+    """Etape 23 : le systeme de verification exige un JSON STRICT
+    (conforme/texte_lu/remarques) ; pas _REGLE_SORTIE (comme SYSTEME_NOTE,
+    la regle de sortie des autres prompts interdit le JSON)."""
+    import llm_local
+
+    assert len(llm_local.SYSTEME_VERIFICATION_TEXTE) > 50
+    assert "json" in llm_local.SYSTEME_VERIFICATION_TEXTE.lower()
+    assert "conforme" in llm_local.SYSTEME_VERIFICATION_TEXTE.lower()
+    assert not llm_local.SYSTEME_VERIFICATION_TEXTE.endswith(
+        llm_local._REGLE_SORTIE)
+
+
+def _routes_verification(content):
+    return {"/api/tags": _ROUTES_VISION["/api/tags"],
+            "/api/chat": (200, {"message": {"content": content}})}
+
+
+def test_verifier_texte_affiche_repond_conformite(tmp_path):
+    """JSON strict renvoye : {conforme, texte_lu, remarques} ; le texte
+    demande et le prompt complet voyagent dans le message user, modele
+    vision electionne mecaniquement, image en base64 brut."""
+    import base64
+
+    import llm_local
+
+    reponse = json.dumps({"conforme": True, "texte_lu": "Bonjour",
+                          "remarques": ""})
+    with _Serveur(_routes_verification(reponse)) as s:
+        r = llm_local.verifier_texte_affiche(_faux_png(tmp_path), ["Bonjour"],
+                                             "affiche « Bonjour »", url=s.url,
+                                             timeout=5)
+    assert r == {"conforme": True, "texte_lu": "Bonjour", "remarques": ""}
+    corps = s.corps_recus[0]
+    assert corps["model"] == "vision-petit"
+    assert "Bonjour" in corps["messages"][1]["content"]
+    assert "affiche" in corps["messages"][1]["content"]
+    avec_fichier = open(_faux_png(tmp_path), "rb").read()
+    assert corps["messages"][1]["images"] == [
+        base64.b64encode(avec_fichier).decode("ascii")]
+
+
+def test_verifier_texte_affiche_tolere_derives_de_format(tmp_path):
+    """Memes derives que le juge de l'etape 21 : clotures de code, texte
+    autour de l'objet, conforme en chaine (« true », « oui », « non ») ou
+    en 1/0."""
+    import llm_local
+
+    derives = [
+        ('```json\n{"conforme": true, "texte_lu": "x"}\n```', (True, "x")),
+        ('Verdict: {"conforme": false, "texte_lu": "y"} Merci.', (False, "y")),
+        ('{"conforme": "OUI"}', (True, "")),
+        ('{"conforme": "non"}', (False, "")),
+        ('{"conforme": 1}', (True, "")),
+        ('{"conforme": 0}', (False, "")),
+    ]
+    for brut, (attendu_conforme, attendu_texte) in derives:
+        with _Serveur(_routes_verification(brut)) as s:
+            r = llm_local.verifier_texte_affiche(_faux_png(tmp_path), ["p"],
+                                                 "", url=s.url, timeout=5)
+        assert (r["conforme"], r["texte_lu"]) == (attendu_conforme,
+                                                  attendu_texte), brut
+
+
+def test_verifier_texte_affiche_json_irrecuperable_erreur(tmp_path):
+    """Reponse sans objet JSON recuperable, ou conforme absent / non
+    binaire : LlmError (jamais une conformite inventee)."""
+    import llm_local
+
+    for brut in ("aucun json ici", "{}",
+                 '{"conforme": "peut-etre", "texte_lu": "x"}'):
+        with _Serveur(_routes_verification(brut)) as s:
+            with pytest.raises(llm_local.LlmError):
+                llm_local.verifier_texte_affiche(_faux_png(tmp_path), ["p"],
+                                                 "", url=s.url, timeout=5)

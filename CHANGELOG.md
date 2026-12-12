@@ -1196,3 +1196,27 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
 - E21 (2026-12-11) : etape 21, noter une image (juge vision local, JSON strict). llm_local.SYSTEME_NOTE + noter_image(image, prompt, url=None, ...) -> {"score": nombre, "remarques": texte} : le juge est un modele vision elu mecaniquement (_modeles_vision, etape 20), image en base64 brut via /api/chat (format VERIFIE en live, section 18) ; la reponse est exigee en JSON STRICT (SYSTEME_NOTE autonome, sans _REGLE_SORTIE qui interdit le JSON) et le parsing _parser_note tolerate les derives de format : clotures de code, texte autour de l'objet, score en chaine ("8/10"), remarques absentes ; JSON irrecuperable ou score non numerique -> LlmError. Pas d'UI (le plan ne la demande pas) ; la consommation arrive etape 22. Tests : 4 doubles _Serveur = 233 passed ; gate : py_compile 0, pyflakes (2 avis preexistants moteur.py). NON VERIFIE : qualite reelle du juge (forme d'API deja prouvee, aucun appel vision rejoue).
 
 - E22 (2026-12-11) : etape 22, "meilleur de N". Nouvelle cle de configuration "garder_k" (0 = off, clamp 0-8, DEFAUTS + valider + aller-retour) : apres la generation, chaque image est note par le juge vision (llm_local.noter_image, etape 21) et les k mieux notees sont marquees "gardee" dans le .json lateral ({"score", "remarques", "gardee", fusionne via historique.lire_meta}) - les autres sont marquees, JAMAIS supprimees. Le juge tourne dans le thread worker APRES _sauver_images (generation puis notation en sequentiel : LLM et moteur jamais en meme temps), VRAM dechargee en finally ; serveur resolu une seule fois (resoudre_serveur). Erreur du juge -> statut "juge indisponible", aucun marquage partiel ; annulation -> arret sans rien marquer ; k<=0 / n<=1 / k>=n -> aucun appel LLM. UI : curseur "Garder les k mieux notees (0 = off)" (0-8), cablage _valeur_curseur existant ; cable aux DEUX chemins de generation (ui_generation _thread_generation, ui_file _thread_file) ; la grille n'est pas cablee (comparaison par cellule, etape 34 en decidera). Tests : 7 doubles + 1 configuration = 242 passed ; gate : py_compile 0, pyflakes (2 avis preexistants moteur.py). NON VERIFIE : qualite reelle du juge en generation reelle ; glissement reel du curseur k (test manuel etape 34).
+
+- E23 (2026-12-12) : etape 23, "verifier le texte des affiches". Le juge
+  vision relit le texte rendu dans chaque image et le compare au texte demande
+  (segments cites du prompt, guillemets FR/doubles/courbes — convention du
+  style « affiche / texte » ; apostrophe simple exclue) : llm_local
+  .extraire_texts_cites + SYSTEME_VERIFICATION_TEXTE + verifier_texte_affiche
+  (JSON strict {"conforme", "texte_lu", "remarques"}, parsing tolerant comme
+  _parser_note, conforme accepte bool/chaine "oui"/"true"/1/0, non binaire ->
+  LlmError). Dans les DEUX workers (_thread_generation, _thread_file) :
+  _verifier_texte_et_relancer tourne AVANT _sauver_images (refactoring
+  kw_generer) ; si le texte est incorrect, relance de la generation avec une
+  nouvelle seed (secrets.randbelow, seed >= 0), AU MAX 2 fois, puis dernier
+  lot conserve avec statut explicite. Une image conforme suffit (lot accepte,
+  arret anticipe) ; verification via PNG temporaires : les lots echoues ne
+  touchent jamais le disque ni l'historique ; VRAM du LLM dechargee AVANT
+  chaque relance et en finally ; juge indisponible ou annulation -> lot
+  courant conserve sans relance (motif etape 22) ; sans citation -> aucun
+  appel LLM. Pas de cle de configuration neuve (le plan n'en demande pas).
+  Tests : 5 doubles _Serveur (test_llm_local) + 7 relance/journal
+  (test_texte_affiche) = 254 passed ; gate : py_compile 0, pyflakes (2 avis
+  preexistants moteur.py). Documentation : RECHERCHE.md §22. NON VERIFIE :
+  qualite reelle du juge en lecture de texte (generation reelle, test manuel
+  etape 34) ; declenchement sur de vraies affiches (faux positifs des
+  citations decoratives couverts par le systeme du juge, pas par un modele).

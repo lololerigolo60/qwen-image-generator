@@ -311,7 +311,10 @@ class FileMixin:
                     self.moteur.liberer()
                     self.moteur.charger(r, on_progression=lambda f, m: self.file.put(
                         ("chargement", f, m)))
-                resultat = self.moteur.generer(
+                # Etape 23 : parametres dans kw_generer pour la verification
+                # du texte (relance avec une nouvelle seed, meme motif que
+                # _thread_generation).
+                kw_generer = dict(
                     prompt=r["prompt"], prompt_negatif=r["prompt_negatif"],
                     largeur=r["largeur"], hauteur=r["hauteur"],
                     steps=r["steps"], cfg=r["cfg"], seed=r["seed"],
@@ -322,6 +325,8 @@ class FileMixin:
                     seed_par_image=bool(r.get("seed_par_image", False)),
                     fond_transparent=bool(r.get("fond_transparent", False)),
                 )
+                resultat = self.moteur.generer(**kw_generer)
+                resultat = self._verifier_texte_et_relancer(resultat, r, kw_generer)
                 chemins = self._sauver_images(resultat, r)
                 self._meilleur_de_n(chemins, r)  # Etape 22 : meilleur de N
                 t["etat"] = "fait"

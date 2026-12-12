@@ -12,6 +12,7 @@ voir RECHERCHE.md §6quater. Règle de sortie reprise du nœud 492 :
 """
 import base64
 import json
+import re
 import urllib.error
 import urllib.request
 
@@ -372,3 +373,83 @@ def noter_image(image, prompt, url=None, timeout=DELAI_CHAT, annulation=None):
                      timeout=timeout, annulation=annulation,
                      images=[_lire_base64(image)])
     return _parser_note(texte)
+
+
+# ------------------ etape 23 : « verifier le texte des affiches » (juge vision)
+
+def extraire_texts_cites(prompt):
+    """Segments cites (guillemets FR «...», doubles "...", courbes “...”) :
+    la convention du style « affiche / texte » demande que le texte a rendre
+    soit cite tel quel. L'apostrophe simple N'est PAS une citation (les
+    apostrophes françaises). Ordre d'origine conserve, doublons retires,
+    segments de moins de 2 caracteres ignores."""
+    cites = []
+    for groupe in re.findall(r"«([^»]+)»|\"([^\"]+)\"|“([^”]+)”",
+                             prompt or ""):
+        texte = next(partie for partie in groupe if partie).strip()
+        if len(texte) >= 2 and texte not in cites:
+            cites.append(texte)
+    return cites
+
+
+# PAS _REGLE_SORTIE ici (comme SYSTEME_NOTE) : ce juge-ci DOIT répondre en
+# JSON. Il doit répondre conforme=true quand le texte cite n'est pas destine
+# a etre rendu dans l'image (il nomme par exemple un sujet ou un style).
+SYSTEME_VERIFICATION_TEXTE = (
+    "The user gives you ONE image (base64, in the \"images\" field), the "
+    "text that must be rendered in it, and the full generation prompt. Read "
+    "the text VISIBLE in the image and check it matches the required text "
+    "exactly (spelling, accents, digits). If the required text is not meant "
+    "to be rendered in the image, answer conforme=true. Reply with STRICT "
+    "JSON ONLY — no code fences, no markdown, no text before or after:\n"
+    '{"conforme": true or false, "texte_lu": "<the text you actually read '
+    'in the image>", "remarques": "<short text>"}')
+
+
+def _parser_verification(texte):
+    """Le juge repond en JSON strict ; memes tolerances de derive que
+    _parser_note (etape 21) : clotures de code, texte autour de l'objet,
+    conforme en chaine (« true », « oui »...) ou en 1/0. LlmError si aucun
+    objet JSON recuperable ou conforme non binaire."""
+    debut, fin = texte.find("{"), texte.rfind("}")
+    if debut == -1 or fin <= debut:
+        raise LlmError(f"Réponse du juge sans JSON : {texte[:80]!r}.")
+    try:
+        donnees = json.loads(texte[debut:fin + 1])
+    except ValueError as exc:
+        raise LlmError(f"JSON du juge illisible : {texte[:80]!r}.") from exc
+    brut = donnees.get("conforme")
+    if isinstance(brut, str):
+        valeur = brut.strip().lower()
+        if valeur in ("true", "oui", "yes", "1"):
+            brut = True
+        elif valeur in ("false", "non", "no", "0"):
+            brut = False
+        else:
+            brut = None
+    if not isinstance(brut, bool) and brut not in (0, 1):
+        raise LlmError(f"Conformite du juge absente ou non binaire : "
+                       f"{brut!r}.")
+    return {"conforme": bool(brut),
+            "texte_lu": str(donnees.get("texte_lu") or ""),
+            "remarques": str(donnees.get("remarques") or "")}
+
+
+def verifier_texte_affiche(image, cites, prompt="", url=None,
+                           timeout=DELAI_CHAT, annulation=None):
+    """Etape 23 : verifie que le texte demande (`cites`, extrait du prompt
+    par extraire_texts_cites) est bien rendu dans l'image : renvoie
+    {"conforme": bool, "texte_lu": str, "remarques": str}. Le juge est un
+    modele vision local choisi mecaniquement (comme les etapes 20-21) ; la
+    VRAM n'est pas dechargee ici (l'appelant le fait, comme l'etape 22)."""
+    if url is None:
+        url = resoudre_serveur()
+    modele = _modeles_vision(url)[0]["name"]
+    demande = ("Text that MUST be rendered in the image, exactly: "
+               + " | ".join(cites))
+    if prompt:
+        demande += "\nFull generation prompt: " + prompt
+    texte = discuter(url, modele, SYSTEME_VERIFICATION_TEXTE, demande,
+                     timeout=timeout, annulation=annulation,
+                     images=[_lire_base64(image)])
+    return _parser_verification(texte)

@@ -595,7 +595,10 @@ class GenerationMixin:
                     ("chargement", f, m)))
             if rapide:
                 self.moteur.options_rapide(True)
-            resultat = self.moteur.generer(
+            # Etape 23 : les parametres vivent dans kw_generer pour que la
+            # verification du texte puisse RELANCER la generation avec une
+            # nouvelle seed (meme parametres, seed remplacee).
+            kw_generer = dict(
                 prompt=r["prompt"],
                 prompt_negatif=r["prompt_negatif"],
                 largeur=r["largeur"],
@@ -620,6 +623,8 @@ class GenerationMixin:
                 # envoyée au pipeline (cf. moteur._generer).
                 images_ref=images_ref,
             )
+            resultat = self.moteur.generer(**kw_generer)
+            resultat = self._verifier_texte_et_relancer(resultat, r, kw_generer)
             # Etape 16 : les references partent dans les metadonnees (PNG +
             # .json) ; les autres appelants (grille, file de travaux) n'en
             # ont pas et gardent le defaut None.
@@ -682,6 +687,86 @@ class GenerationMixin:
                 pass  # marquage perdu : les images sont deja sur le disque
         self.file.put(("statut", f"Meilleur de N : {k} image(s) gardée(s), "
                                  f"{n - k} marquée(s) — rien n'a été supprimé."))
+
+    def _verifier_texte_et_relancer(self, resultat, r, kw_generer):
+        """Etape 23 « verifier le texte des affiches » : le juge vision
+        relit le texte rendu et le compare au texte demande (segments cites
+        du prompt, convention du style « affiche / texte ») ; si le texte
+        est incorrect, relance la generation avec UNE nouvelle seed, au
+        plus 2 fois. Appelee dans le thread worker AVANT _sauver_images :
+        les lots echoues ne touchent jamais le disque. Sans citation dans
+        le prompt : aucun appel LLM. Une image conforme suffit (lot accepte) ;
+        juge indisponible ou annulation : lot courant conserve, sans relance.
+        Renvoie le resultat FINAL a sauvegarder."""
+        import secrets
+
+        import llm_local
+        cites = llm_local.extraire_texts_cites(r.get("prompt", ""))
+        if not cites or not resultat.images:
+            return resultat
+        try:
+            url = llm_local.resoudre_serveur(str(r.get("llm_serveur", "") or ""))
+        except llm_local.LlmError as exc:
+            self.file.put(("statut", f"Verification du texte : {exc}"))
+            return resultat
+        try:
+            for relance in range(3):  # generation initiale + 2 relances max
+                if self._evenement_annule.is_set():
+                    break
+                conforme = self._phase_verif_texte(resultat, r, cites, url)
+                if conforme is not False:
+                    if conforme is True:
+                        self.file.put(("statut",
+                                       "Verification du texte : rendu conforme."))
+                    break  # None : juge indisponible ou annule (deja signe)
+                if relance == 2:
+                    self.file.put(("statut", "Verification du texte : texte "
+                                             "toujours incorrect apres 2 "
+                                             "relances — derniere generation "
+                                             "conservee."))
+                    break
+                self.file.put(("statut", f"Verification du texte : texte "
+                                         f"incorrect, relance {relance + 1}/2 "
+                                         f"avec une nouvelle seed…"))
+                llm_local.liberer_memoire(url)  # LLM sort de la VRAM : le
+                # moteur genere seul (motif _liberer_vram_llm).
+                kw_generer = dict(kw_generer, seed=secrets.randbelow(2 ** 31))
+                resultat = self.moteur.generer(**kw_generer)
+        finally:
+            llm_local.liberer_memoire(url)
+        return resultat
+
+    def _phase_verif_texte(self, resultat, r, cites, url):
+        """Une phase de verification (etape 23) : True si AU MOINS une
+        image du lot est conforme (lot accepte, arret anticipe a la 1re
+        conformite), False si toutes sont non conformes (relance), None si
+        le juge est indisponible (LlmError) ou annule (LlmAnnulee) : le lot
+        courant est alors conserve, sans relance. Les images sont verifiees
+        AVANT sauvegarde via des PNG temporaires : un lot echoue ne pollue
+        ni le disque ni l'historique."""
+        import tempfile
+
+        import llm_local
+        try:
+            with tempfile.TemporaryDirectory() as dossier:
+                for i, image in enumerate(resultat.images):
+                    if self._evenement_annule.is_set():
+                        return None
+                    chemin = os.path.join(dossier, f"verif{i}.png")
+                    image.save(chemin, format="PNG")
+                    verdict = llm_local.verifier_texte_affiche(
+                        chemin, cites, r.get("prompt", ""), url=url,
+                        annulation=self._evenement_annule)
+                    if verdict["conforme"]:
+                        return True
+            return False
+        except llm_local.LlmAnnulee:
+            return None
+        except llm_local.LlmError as exc:
+            if not self._evenement_annule.is_set():
+                self.file.put(("statut", f"Verification du texte : juge "
+                                         f"indisponible — {exc}"))
+            return None
 
     def _envoyer_apercu(self, img):
         """Etape 13 : thread de generation -> file UI. Non bloquant : si le

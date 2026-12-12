@@ -1201,3 +1201,77 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 - Comportement Tk du curseur_k au-delà de la construction (le test Application
   réel construit le widget ; glissement réel couvert par le test manuel,
   étape 34).
+
+## §22 — Étape 23 : « Vérifier le texte des affiches » (12/12/2026)
+
+### Vérifié
+
+- Le style « affiche / texte » (llm_local.STYLES) demande déjà de rendre le
+  texte « EXACTLY as written » et de conserver « any quoted text » : la
+  convention « le texte demandé est entre guillemets » existe dans le projet,
+  d'où le gage `extraire_texts_cites` (guillemets FR «...», doubles "...",
+  courbes “...” ; l'apostrophe simple n'est PAS une citation, les
+  apostrophes françaises).
+- Réutilisation des pièces des étapes 19-21 : `_modeles_vision` (élection
+  mécanique du plus petit modèle vision), `_lire_base64`, `discuter`
+  (format Ollama VERIFIÉ en live, section 18), `liberer_memoire` en finally,
+  et le motif de parsing tolerant (`_parser_note` -> `_parser_verification`,
+  mêmes dérives : clotures de code, texte autour de l'objet).
+- Les deux workers (`_thread_generation`, `_thread_file`) passent déjà par
+  `_meilleur_de_n` : la vérification du texte se place MEME motif, avant
+  `_sauver_images`, et le refactoring `kw_generer` (dict des paramètres de
+  `moteur.generer`) permet la relance avec une nouvelle seed sans dupliquer
+  les appels (`seed=secrets.randbelow(2 ** 31)`, même convention que
+  `_nouvelle_seed` et moteur.py).
+
+### Rulings
+
+- Ruling : « texte demandé » = segments cités du prompt (pas de clé de
+  configuration neuve : le plan ne demande pas de case a cocher ; le style
+  « affiche / texte » pose deja la convention). Sans citation -> aucun appel
+  LLM. Le systeme du juge ordonne conforme=true quand le texte cité n'est
+  pas destiné a etre rendu (les citations decoratives ne declenchent pas de
+  relance en boucle).
+- Ruling : vérification AVANT sauvegarde, via des PNG temporaires
+  (`tempfile.TemporaryDirectory`, `image.save(chemin, format="PNG")` sans
+  conversion : PIL encode le RGB en PNG) : un lot rejeté ne pollue ni le
+  disque ni l'historique ; seul le lot FINAL est sauve. Le juge reçoit le
+  chemin (convention des frères `decrire_image`/`noter_image`, base64 en
+  interne).
+- Ruling : ACCEPTATION « au moins une image conforme » par lot (arrêt
+  anticipé à la première conformité) ; toutes non conformes -> relance.
+  Budget : 2 relances MAX (3 phases au total), puis le dernier lot est
+  conservé avec un statut explicite.
+- Ruling : `seed=-1` (aléatoire) reste légal pour la génération initiale ;
+  les relances utilisent toujours une seed NEUVE explicite (le plan :
+  « relance ... avec une nouvelle seed »). `kw_generer` est recopié
+  (dict(kw_generer, seed=...)), jamais muté.
+- Ruling : la VRAM du LLM est déchargée AVANT chaque relance
+  (`liberer_memoire`, le moteur génère seul — motif `_liberer_vram_llm`) et
+  en finally. Juge indisponible (LlmError) ou annulation (LlmAnnulee) ->
+  lot courant conservé SANS relance, statut « juge indisponible » si non
+  annulé (motif étape 22). Erreur de la génération de relance -> remonte au
+  handler ("erreur" / travail échoué) existant.
+- Ruling : câblés les DEUX chemins de génération normaux (comme l'étape 22) ;
+  la grille n'est pas câblée (pas de `_thread_grille` touché).
+
+### Test
+
+- RED : 5 tests test_llm_local.py + 7 tests/test_texte_affiche.py -> 6 failed
+  / 6 errors + 29 passed (attributs manquants : extraire_texts_cites,
+  SYSTEME_VERIFICATION_TEXTE, verifier_texte_affiche,
+  _verifier_texte_et_relancer).
+- GREEN : 254 passed (242 + 12) ; gate : py_compile 0, pyflakes (2 avis
+  préexistants moteur.py), pytest 254 passed.
+- Doubles : monkeypatch llm_local (verifier_texte_affiche / resoudre_serveur
+  / liberer_memoire) + `secrets.randbelow` patché pour des seeds déterministes
+  (777, 888) ; faux moteur compteur ; journal d'ordre réel
+  (generer/verif/libere) prouve que la VRAM part AVANT chaque relance.
+
+### Non vérifié
+
+- Qualité réelle du juge en lecture de texte rendu (forme d'API prouvée
+  étapes 19-21, aucun appel vision rejoué ici ; test manuel étape 34).
+- Déclenchement réel sur de vraies affiches (les faux déclencheurs type
+  « citation décorative » sont couverts par le systeme du juge, pas par un
+  modèle réel).
