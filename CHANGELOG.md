@@ -1297,3 +1297,26 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   (2 avis préexistants moteur.py). Documentation : RECHERCHE.md §26.
   NON VERIFIE : génération réelle par le CLI sur GPU réel (test manuel,
   étape 34).
+- E28 (2026-12-12) : etape 28, API HTTP locale. serveur.py (stdlib
+  seule, http.server) : 127.0.0.1 fige (jamais paramétrable), port 8765
+  par défaut. Jeton : clé api_jeton dans config.json (généré au premier
+  lancement puis persisté par le programme), accepté en ?jeton= ou en
+  en-tête X-Jeton, comparé par secrets.compare_digest ; SANS jeton : 401
+  sur toutes les routes. POST /generer (prompt + surcharges de réglages
+  validés par configuration.valider) ajoute un travail à la file et répond
+  {"id", "etat"} ; GET /etat (occupation + travaux) ; POST /annuler
+  (Moteur.annuler sur le moteur courant) ; GET /images/<id> (la première
+  image du travail, en PNG). UNE génération à la fois : un seul worker
+  consomme la file, réutilise cli._generer_et_sauver (étendu pour
+  retourner les chemins), avec le même rechargement que l'UI ; les états
+  en_cours sont rejoués au redémarrage (file_travaux._nettoyer).
+  Constat et correctif partagés : file_travaux.sauver devient ATOMIQUE
+  (tmp + os.replace, retries PermissionError Windows) ; les sauves du
+  worker passent par _persister (OSError avalé, l'état en mémoire fait
+  foi) pour qu'une sauve jamais ne tue le worker. Tests : 13 nouveaux
+  dans tests/test_serveur.py (serveur réel sur port éphémère, requêtes
+  urllib, Moteur doublé ; chevauchement de générations vérifié == 1) +
+  1 instance paramétrique api_jeton = 305 passed ; gate : py_compile 0,
+  pyflakes (2 avis préexistants moteur.py). Documentation : RECHERCHE.md
+  §27. NON VERIFIE : génération réelle à travers l'API, usage
+  simultané app + serveur sur la même file (test manuel, étape 34).

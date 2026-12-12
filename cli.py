@@ -81,6 +81,7 @@ def _sauver(resultat, reglages):
     if reglages.get("sous_dossier_par_jour"):
         dossier = os.path.join(dossier, horodatage[:10])
     os.makedirs(dossier, exist_ok=True)
+    chemins = []
     for i, image in enumerate(resultat.images):
         nom = configuration.nom_fichier(
             reglages.get("nom_modele", configuration.DEFAUTS["nom_modele"]),
@@ -92,6 +93,8 @@ def _sauver(resultat, reglages):
             compteur += 1
         image.save(chemin, format="PNG")
         print(f"{chemin}  seed={resultat.seeds[i]}")
+        chemins.append(chemin)
+    return chemins
 
 
 def _generer_et_sauver(moteur_, reglages):
@@ -104,7 +107,7 @@ def _generer_et_sauver(moteur_, reglages):
         shift=reglages.get("shift", 0.0),
         seed_par_image=bool(reglages.get("seed_par_image", False)),
         fond_transparent=bool(reglages.get("fond_transparent", False)))
-    _sauver(resultat, reglages)
+    return _sauver(resultat, reglages)
 
 
 def _un(argv):

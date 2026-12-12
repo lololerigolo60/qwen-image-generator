@@ -1458,3 +1458,67 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 
 - Génération réelle par le CLI sur GPU réel (chargement du modèle, OOM,
   Ctrl+C, --file avec de vrais travaux) : session de test manuel, étape 34.
+
+## §27 — Etape 28 : API HTTP locale (12/12/2026)
+
+### Arbitrages
+
+- serveur.py : stdlib uniquement (http.server ThreadingHTTPServer,
+  secrets, threading, json, re) ; le plan exige « 127.0.0.1 seulement »
+  donc l'hote est FIGE (constante _HOTE), jamais paramétrable ; port par
+  défaut 8765, 0 = port éphémère (tests).
+- Jeton : clé api_jeton dans config.json (DEFAUTS + liste des clés
+  str de valider ; couvert par le test paramétrique de cohésion
+  aller-retour). Vide au premier lancement, jeton_depuis_config génère
+  secrets.token_hex(16) et le persiste via configuration.sauver (écriture
+  programme, pas à la main). Comparaison secrets.compare_digest ; jeton
+  accepté en requête ?jeton= (pratique au navigateur / curl) OU en en-tête
+  X-Jeton. Jeton serveur vide = tout refusé (jamais de serveur ouvert).
+- id d'un travail = sa position (1-based) dans la file au moment de
+  l'ajout. La table id -> chemins d'images vit EN MEMOIRE (ServeurAPI
+  ._images) car file_travaux._nettoyer retire toute clé inconnue : un
+  chemin persisté dans la file serait perdu au rechargement. Coin
+  documenté « ponytail: » : après redémarrage du serveur, les images des
+  travaux précédents ne sont plus servies (la file et ses états, eux,
+  persistent).
+- Une génération à la fois par construction : un seul worker consomme les
+  travaux « attente » de la file (réveil par Event, sinon attente 0,5 s
+  - coin ponytail documenté) ; le POST /generer empile et répond
+  immédiatement. POST /annuler appelle Moteur.annuler() (moteur.py:1792)
+  sur le moteur courant s'il y en a un, sinon ok sans effet.
+- Le worker réutilise cli._generer_et_sauver (étendu pour RETOURNER les
+  chemins) : mêmes kwargs que l'UI, même rechargement si doit_recharger,
+  même nommage de fichiers. Les états en_cours sont rejoués au redémarrage
+  par _nettoyer (mappés en attente), donc la file est safe au crash.
+- Persistance : après chaque POST /generer et à chaque fin de travail,
+  file_travaux.sauver. Constat en test : une écriture non atomique
+  rattachée au worker faisait lire un JSON tronqué à un test qui relit le
+  fichier -> sauvegarde ATOMIQUE dans file_travaux.sauver (tmp +
+  os.replace, avec retries sur PermissionError transitoire Windows :
+  un lecteur tenant le fichier ouvert pendant 10 x 0,05 s puis relance).
+  Côté worker, les sauves passent par _persister qui avale OSError :
+  l'état en mémoire fait foi et sera re-persisté au cycle suivant ; une
+  sauve qui échoue ne doit jamais tuer le thread worker. La sauve du
+  POST /generer reste directe (une panne doit remonter).
+
+### Test
+
+- RED : 1 failed + 12 errors (serveur.py absent). GREEN : 305 passed
+  (291 + 13 dans tests/test_serveur.py + 1 instance paramétrique
+  api_jeton). Serveur RÉEL sur port éphémère, requêtes urllib, Moteur
+  doublé (_FauxMoteur réutilisé depuis test_cli via import croisé du
+  paquet tests). Test de chevauchement : deux générations posées d'affilée
+  -> compteur d'images simultanées == 1. Cinq exécutions consécutives de
+  test_serveur.py : aucun warning de thread (l'exception intermittente du
+  worker est disparue).
+- flake : serveur.py, cli.py, file_travaux.py, tests clean ; avis
+  préexistants inchangés (moteur.py:1060, moteur.py:1389).
+
+### Non vérifié
+
+- Génération réelle à travers l'API (vrai modèle, vrai OOM, vraie
+  annulation via POST /annuler en cours de génération) : session de test
+  manuel, étape 34.
+- Usage simultané app + serveur sur la même file_travaux.json (deux
+ processus qui écrivent) : le plan ne l'exige pas ; la sauve atomique borne la
+  corruption, pas les écrasements croisés.

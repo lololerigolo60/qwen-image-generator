@@ -10,6 +10,7 @@ import os
 import random
 import re
 import threading
+import time
 
 _DOSSIER = os.path.dirname(os.path.abspath(__file__))
 CHEMIN_FILE = os.path.join(_DOSSIER, "file_travaux.json")
@@ -75,8 +76,22 @@ def sauver(file: list, chemin: str | None = None) -> str:
         dossier = os.path.dirname(fichier)
         if dossier:
             os.makedirs(dossier, exist_ok=True)
-        with open(fichier, "w", encoding="utf-8") as f:
+        # Ecriture ATOMIQUE (tmp + os.replace) : un lecteur (API etape 28,
+        # CLI etape 27, application) ne voit jamais un fichier a moitie
+        # ecrit, et un crash ne corrompt plus la file.
+        tmp = fichier + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(donnees, f, indent=2, ensure_ascii=False)
+        # Windows : os.replace peut se heurter a un lecteur qui tient le
+        # fichier ouvert (PermissionError transitoire) -> quelques tentatives.
+        for tentative in range(10):
+            try:
+                os.replace(tmp, fichier)
+                break
+            except PermissionError:
+                if tentative == 9:
+                    raise
+                time.sleep(0.05)
     return fichier
 
 

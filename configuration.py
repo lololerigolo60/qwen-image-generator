@@ -91,6 +91,9 @@ DEFAUTS: dict = {
     # serveur qui répond. Modele LLM preselectionne ; "" = aucun.
     "llm_serveur": "",
     "llm_modele": "",
+    # Etape 28 : jeton de l'API HTTP locale (serveur.py) ; "" = généré au
+    # premier lancement du serveur, puis persisté ici.
+    "api_jeton": "",
 }
 
 # Chemin du fichier de configuration, à côté du script.
@@ -133,6 +136,7 @@ def valider(reglages: dict) -> dict:
         "modele_id", "dossier_modele", "dossier_sortie",
         "chemin_modele", "prompt", "prompt_negatif",
         "transformer_modele", "encodeur_modele", "llm_serveur", "llm_modele",
+        "api_jeton",  # Etape 28 : jeton de l'API HTTP (serveur.py)
     ):
         v = reglages.get(cle)
         # Cle absente ou nulle -> on garde le défaut (jamais de "" involontaire).
