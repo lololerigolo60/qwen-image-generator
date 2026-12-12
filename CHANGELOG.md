@@ -1439,3 +1439,28 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   pytest 327 passed, inchangé). Documentation : cette entrée +
   RECHERCHE.md §32. Pas de point NON VERIFIE (la doc décrit l'existant ;
   la validation manuelle reste l'étape 34).
+- E35 (2026-12-12) : étape 35, plan PLAN_COMFY_QWEN21 (portage natif des
+  procédures de prompts du workflow ComfyUI Qwen_image_2.1_031126.json,
+  analyse validée par l'utilisateur : 14 gabarits, sans l'inpainting).
+  Extraction verbatim des 14 gabarits (13 JjkText + « Text (System Prompt) »)
+  vers `modes_prompts.json` : chaque mode = {id, titre, type, systeme} avec
+  les types « texte » (11, prompteur), « image » (2, analyses d'images de la
+  galerie) et « i2i » (1, réécriture dans l'onglet Édition) ; le champ systeme
+  est rendu BRUT (recopié verbatim de la source ComfyUI). Nouveau
+  `prompts_lib.charger_modes(chemin=None)` (stdlib seule, même contrat que
+  charger() : fichier absent/vide/corrompu -> [] ; entrées invalides filtrées ;
+  id dupliqué ignoré, le premier gagne). Aucun branchage UI pour l'instant :
+  les modes arrive dans les étapes 36 à 38, le preset « ComfyUI 2.1 » à
+  l'étape 40. Tests : 5 nouveaux dans tests/test_prompts_lib.py (absence,
+  corruption, aller-retour, filtre des entrées invalides, complétude du
+  fichier livré) = 334 passed. Correctif d'isolation au passage :
+  test_serveur::test_image_servie_apres_generation était rouge à BASE sur
+  cette machine (panne environnementale, prouvée par git stash) : POST
+  /generer fusionne la config enregistree de la machine
+  (configuration.charger()) et le config.json local demande désormais
+  nombre_images=2, d'où 2 PNG écrits au lieu d'un seul ; le test force
+  « nombre_images: 1 » dans son corps (mécanisme de surcharge existant,
+  isolation restaurée). Rulings : exécution du plan sur main (un commit par
+  tâche) ; tâche 5 (étape 39, optionnelle) sautée sur instruction
+  utilisateur ; gate exécuté avec .venv/Scripts/python.exe (le python
+  système n'a pas torch). Gate : pytest 334 passed (329 + 5).

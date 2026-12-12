@@ -80,3 +80,41 @@ def depuis_corpus(texte: str) -> list:
         if ligne:
             prompts.append(ligne)
     return prompts
+
+
+CHEMIN_MODES = os.path.join(_DOSSIER, "modes_prompts.json")
+
+# Types de modes créatifs (étape 35) : « texte » = idée -> prompt via le
+# prompteur ; « image » = analyse d'une image de la galerie ; « i2i » =
+# réécriture d'instruction dans l'onglet Édition (hors menu du prompteur).
+_TYPES_MODE = ("texte", "image", "i2i")
+
+
+def charger_modes(chemin: str | None = None) -> list:
+    """Relit modes_prompts.json (gabarits ComfyUI, étape 35) : liste de
+    dicts valides {id, titre, type, systeme} ; absent/vide/corrompu -> []
+    (même contrat que charger()). Les entrées invalides sont filtrées ;
+    un id dupliqué est ignoré (le premier gagne). Le champ « systeme » est
+    rendu BRUT (les gabarits sont recopiés verbatim de la source)."""
+    fichier = chemin if chemin is not None else CHEMIN_MODES
+    try:
+        with open(fichier, "r", encoding="utf-8") as f:
+            brut = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(brut, dict) or not isinstance(brut.get("modes"), list):
+        return []
+    modes, vus = [], set()
+    for m in brut["modes"]:
+        if not isinstance(m, dict):
+            continue
+        identifiant = str(m.get("id", "")).strip()
+        titre = str(m.get("titre", "")).strip()
+        systeme = str(m.get("systeme", ""))
+        if not (identifiant and titre and systeme.strip()
+                and m.get("type") in _TYPES_MODE and identifiant not in vus):
+            continue
+        vus.add(identifiant)
+        modes.append({"id": identifiant, "titre": titre,
+                      "type": m["type"], "systeme": systeme})
+    return modes
