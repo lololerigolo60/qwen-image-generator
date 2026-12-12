@@ -50,8 +50,14 @@ le copier dans la fenêtre prompt ou non.
 - « Copier dans le prompt » remplace le prompt (delete + insert +
   _sauver_config), comme « Appliquer » et le prompt négatif ; résultat vide
   => statut, rien n'est écrasé.
-- Fenêtre de résultat en lecture seule (CTkTextbox state="disabled" ;
-  l'écriture programmatique du consommateur fonctionne quand même).
+- Fenêtre de résultat en lecture seule (CTkTextbox state="disabled").
+  Correctif 12/12/2026 (E43) : l'hypothèse initiale « l'écriture
+  programmatique du consommateur fonctionne quand même » est FAUSSE sur ce
+  stack (Tk 8.6 / customtkinter 6.0.0, vérifié en live) : insert() dans une
+  CTkTextbox désactivée est silencieusement perdu. Le consommateur
+  réactive la fenêtre autour de l'écriture (normal -> delete/insert ->
+  disabled) ; regression couverte par un vrai widget
+  (test_consommateur_ecrit_dans_une_vraie_fenetre_desactivee).
 - Gardes, thread et libération VRAM calqués sur _demarrer_decrire /
   _thread_description : image choisie, _occupe, _llm_occupe, annulation
   Escape existante, liberer_memoire en finally.

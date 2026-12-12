@@ -590,20 +590,29 @@ class PrompteurMixin:
         self._etat_boutons(True)
         self._annulation_llm.clear()
         self.bouton_descriptor.configure(state="disabled")
+        # Correctif 12/12/2026 : le modèle choisi dans les paramètres prime
+        # sur la sélection mécanique (lus au clic, comme les autres ops LLM) ;
+        # « (aucun serveur) » = aucun modèle choisi (même repli que les
+        # réglages enregistrés).
+        modele = self.option_modele_llm.get()
+        if modele == "(aucun serveur)":
+            modele = ""
         self._statut(f"Descripteur : analyse « {titre} » (le premier appel "
                      "peut charger le modèle vision, ~1 min)…")
         threading.Thread(
             target=self._thread_descriptor,
             args=(self._chemin_descriptor,
-                  self._reglages.get("llm_serveur", ""), systeme),
+                  self._reglages.get("llm_serveur", ""), modele, systeme),
             daemon=True).start()
 
-    def _thread_descriptor(self, chemin, serveur="", systeme=""):
+    def _thread_descriptor(self, chemin, serveur="", modele="", systeme=""):
         """Thread du descripteur (étape 41) : même pattern que
         _thread_description (aucun widget lu, file uniquement, annulation
         vérifiée, VRAM rendue en finally) mais poste « llm_descriptor »
         (texte seul) : le résultat va dans la fenêtre dédiée du
-        descripteur, pas dans l'aperçu avant/après."""
+        descripteur, pas dans l'aperçu avant/après.
+        `modele` (correctif 12/12/2026) : modèle des paramètres, transmis à
+        decrire_image (vide = sélection mécanique)."""
         url = None
         try:
             url = llm_local.resoudre_serveur(serveur, timeout=3)
@@ -612,7 +621,7 @@ class PrompteurMixin:
                 return
             texte = llm_local.decrire_image(
                 chemin, url=url, annulation=self._annulation_llm,
-                systeme=systeme)
+                systeme=systeme, modele=modele)
             if self._annulation_llm.is_set():
                 self.file.put(("llm_annule",))
                 return

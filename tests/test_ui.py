@@ -1752,7 +1752,8 @@ def test_demarrer_descriptor_mode_introuvable_statut(monkeypatch):
 def test_thread_descriptor_poste_llm_descriptor(monkeypatch):
     """Review Focus 5 : le thread poste (« llm_descriptor », texte) avec le
     système passé, et la VRAM est rendue (même contrat que
-    _thread_description)."""
+    _thread_description). Bug 12/12/2026 : le modèle des paramètres est
+    également transmis à decrire_image."""
     import llm_local
     import ui
     app = _faux_app_llm()
@@ -1764,16 +1765,40 @@ def test_thread_descriptor_poste_llm_descriptor(monkeypatch):
     monkeypatch.setattr(llm_local, "decrire_image",
                         lambda chemin, **k: appels.setdefault("kw", k)
                         and "description")   # setdefault renvoie k (vrai)
-    ui.Application._thread_descriptor(app, "a.png", systeme="GAB")
+    ui.Application._thread_descriptor(app, "a.png", systeme="GAB",
+                                      modele="gemma4:31b")
     assert appels["kw"]["systeme"] == "GAB"
+    assert appels["kw"]["modele"] == "gemma4:31b"
     assert appels.get("libere") == "http://x"
     assert app.file.get_nowait() == ("llm_descriptor", "description")
     assert app.file.empty()
 
 
+def test_demarrer_descriptor_passe_le_modele_des_parametres(monkeypatch):
+    """Bug 12/12/2026 : le descripteur doit utiliser le modèle choisi dans
+    les paramètres (option_modele_llm, lu au clic comme les autres ops LLM) ;
+    le placeholder « (aucun serveur) » compte comme « aucun modèle » (« »)."""
+    from types import SimpleNamespace
+    import ui
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    ui.Application._demarrer_descriptor(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    # args = (chemin, serveur, modele, systeme) : systeme reste en dernier.
+    assert _FauxThreadLLM.lances[0][-2] == "m1"   # modèle choisi
+
+    app.option_modele_llm = SimpleNamespace(get=lambda: "(aucun serveur)")
+    app._llm_occupe = False   # le 1er clic a pose l'état occupé (garde réelle)
+    del _FauxThreadLLM.lances[:]
+    ui.Application._demarrer_descriptor(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert _FauxThreadLLM.lances[0][-2] == ""     # placeholder => vide
+
+
 def test_consommateur_llm_descriptor_ecrit_dans_la_fenetre():
     """La branche « llm_descriptor » appelle _fin_llm puis écrit le texte
-    dans la fenêtre de résultat (pas d'aperçu avant/après)."""
+    dans la fenêtre de résultat (pas d'aperçu avant/après). Bug 12/12/2026 :
+    la fenêtre étant en state=\"disabled\", il faut la réactiver autour de
+    l'écriture (sinon le texte est silencieusement perdu)."""
     from types import SimpleNamespace
     import ui
     actions = []
@@ -1781,6 +1806,7 @@ def test_consommateur_llm_descriptor_ecrit_dans_la_fenetre():
         _fin_llm=lambda: actions.append("fin"),
         _afficher_apercu_llm=lambda *a: actions.append("apercu"),
         zone_descriptor_resultat=SimpleNamespace(
+            configure=lambda **k: actions.append(("state", k["state"])),
             delete=lambda *a: actions.append("delete"),
             insert=lambda i, t: actions.append(("insert", t))),
         _statut=lambda m: None,
@@ -1791,6 +1817,32 @@ def test_consommateur_llm_descriptor_ecrit_dans_la_fenetre():
     assert "delete" in actions
     assert ("insert", "une description") in actions
     assert "apercu" not in actions
+    # séquence : réactiver -> écrire -> remettre en lecture seule
+    assert actions.index(("state", "normal")) < actions.index(
+        ("insert", "une description")) < actions.index(("state", "disabled"))
+
+
+def test_consommateur_ecrit_dans_une_vraie_fenetre_desactivee():
+    """Racine du bug « rien ne s'affiche » (12/12/2026) : insert() dans une
+    CTkTextbox state=\"disabled\" est SILENCIEUSEMENT perdu (Tk 8.6 /
+    customtkinter 6.0.0, vérifié en live). Vrai widget : la branche
+    consommateur doit laisser le texte ET la lecture seule."""
+    from types import SimpleNamespace
+    import ui
+    racine = ui.ctk.CTk()
+    try:
+        zone = ui.ctk.CTkTextbox(racine, height=70, state="disabled")
+        app = SimpleNamespace(
+            _fin_llm=lambda: None,
+            _statut=lambda m: None,
+            zone_descriptor_resultat=zone,
+        )
+        ui.Application._traiter_element(
+            app, ("llm_descriptor", "une description"), SimpleNamespace())
+        assert zone.get("1.0", "end").strip() == "une description"
+        assert str(zone.cget("state")) == "disabled"   # toujours lecture seule
+    finally:
+        racine.destroy()
 
 
 def test_copier_descriptor_remplace_le_prompt():

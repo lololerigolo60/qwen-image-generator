@@ -423,9 +423,15 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
         elif genre == "llm_descriptor":
             # Etape 41 : descripteur d'image : le texte va dans la fenêtre
             # de résultat sous le prompt (pas d'aperçu avant/après).
+            # Correctif 12/12/2026 : la fenêtre est en lecture seule
+            # (state="disabled") et insert() y est silencieusement perdu
+            # (Tk 8.6, vérifié en live) : il faut la réactiver autour de
+            # l'écriture, puis la remettre en lecture seule.
             self._fin_llm()
+            self.zone_descriptor_resultat.configure(state="normal")
             self.zone_descriptor_resultat.delete("1.0", "end")
             self.zone_descriptor_resultat.insert("1.0", element[1])
+            self.zone_descriptor_resultat.configure(state="disabled")
             self._statut("Descripteur : description prête.")
         elif genre == "llm_erreur":
             # Critère T3.1 : message clair et PAS de fenêtre traceback -- le

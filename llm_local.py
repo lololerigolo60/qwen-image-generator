@@ -308,14 +308,18 @@ def _modeles_vision(url, timeout=DELAI_LISTE):
 
 
 def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None,
-                  systeme=""):
+                  systeme="", modele=""):
     """Etape 20 : décrit une image (chemin local) en texte prêt à servir de
     prompt. Stdlib uniquement : le fichier est lu et envoyé en base64 brut
     (format Ollama vérifié en live, RECHERCHE section 18). Le modèle vision
     est choisi mécaniquement (_modeles_vision, le plus petit éligible) ;
     `url` non fournie : résolution par resoudre_serveur.
     `systeme` (étape 37) : gabarit d'analyse personnalisé (modes ComfyUI),
-    défaut inchangé."""
+    défaut inchangé.
+    `modele` (correctif 12/12/2026, descripteur) : modèle choisi dans les
+    paramètres, prioritaire sur la sélection mécanique ; il DOIT être éligible
+    vision (LlmError le nommant sinon, jamais un autre modèle chargé à sa
+    place). Vide (défaut) : sélection mécanique inchangée (étape 20)."""
     if url is None:
         url = resoudre_serveur()
     try:
@@ -323,8 +327,14 @@ def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None,
             brut = f.read()
     except OSError as exc:
         raise LlmError(f"Image illisible ({image}) : {exc}.") from exc
-    modele = _modeles_vision(url)[0]["name"]
-    return discuter(url, modele, (systeme or SYSTEME_DESCRIPTION),
+    eligibles = [m["name"] for m in _modeles_vision(url)]
+    if modele and modele not in eligibles:
+        raise LlmError(
+            f"Le modèle « {modele} » choisi dans les paramètres n'est pas "
+            "éligible à la vision sur ce serveur (capacité « vision » "
+            "requise) ; choisissez un modèle vision dans les paramètres.")
+    modele_retenu = modele or eligibles[0]
+    return discuter(url, modele_retenu, (systeme or SYSTEME_DESCRIPTION),
                     "Describe this image.",
                     timeout=timeout, annulation=annulation,
                     images=[base64.b64encode(brut).decode("ascii")])

@@ -1551,3 +1551,29 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   la ligne « 327 au total » n'est PAS touchée : minor différé M4, décision
   utilisateur) ; 1 test nouveau (test_titres_modes_descripteur_filtre_i2i) ;
   suite : `pytest -q` → 356/356.
+- E43 (2026-12-12) : deux correctifs du descripteur d'image signalés le
+  12/12 en production ; (1) le modèle choisi dans les paramètres était
+  ignoré : `decrire_image(..., modele="")` (llm_local.py) — modèle
+  prioritaire sur la sélection mécanique, doit être éligible vision
+  (LlmError le nommant sinon, jamais d'autre modèle chargé en silence) ;
+  `_demarrer_descriptor` lit `option_modele_llm.get()` au clic
+  (« (aucun serveur) » => "" comme `_collecter_reglages`), args du thread
+  `(chemin, serveur, modele, systeme)` — `systeme` reste EN DERNIER
+  (convention partagée avec `_thread_llm`/`_thread_description`) ;
+  (2) rien ne s'affichait dans la fenêtre de résultat : `insert()` sur un
+  CTkTextbox `state="disabled"` est silencieusement perdu sur cette pile
+  (Tk 8.6 / customtkinter 6.0.0, vérifié en direct) ; le consommateur
+  « llm_descriptor » dans ui.py réactive la zone autour de l'écriture
+  (normal -> delete/insert -> disabled, lecture seule conservée) ;
+  hypothèse fausse de DESIGN_DESCRIPTOR.md corrigée ; tests : 4 nouveaux
+  (test_decrire_image_modele_des_parametres_utilise,
+  test_decrire_image_modele_sans_vision_erreur,
+  test_demarrer_descriptor_passe_le_modele_des_parametres,
+  test_consommateur_ecrit_dans_une_vraie_fenetre_desactivee) + 2 existants
+  étendus (thread et consommateur) ; « Décrire »/« Noter »/« vérifier le
+  texte » de la galerie gardent la sélection mécanique (hors périmètre) ;
+  documentation readme.txt (décompte 356 -> 360) ; la ligne « 327 au
+  total » du README.md n'est PAS touchée : minor différé M4, décision
+  utilisateur ; pyflakes : 2 avis préexistants (tests/test_ui.py:826/848,
+  import SimpleNamespace inutilisé) laissés tels quels ;
+  suite : `pytest -q` → 360/360.

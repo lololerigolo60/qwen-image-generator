@@ -473,6 +473,40 @@ def test_decrire_image_systeme_personnalise(monkeypatch, tmp_path):
     assert vus == ["GABARIT 5"]
 
 
+# ----------------------- descripteur (étapes 41-42) : modèle des paramètres
+
+def test_decrire_image_modele_des_parametres_utilise(monkeypatch, tmp_path):
+    """Bug réel (12/12/2026) : le descripteur ignorait le modèle choisi dans
+    les paramètres (_modeles_vision[0], le plus petit) ; `modele` fourni et
+    éligible vision : c'est LUI qui doit servir."""
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    vus = []
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"},
+                                     {"name": "gemma4:31b"}])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda url, modele, systeme, utilisateur, **k:
+                        vus.append(modele) or "texte")
+    assert llm_local.decrire_image(str(img), url="http://x",
+                                   modele="gemma4:31b") == "texte"
+    assert vus == ["gemma4:31b"]
+
+
+def test_decrire_image_modele_sans_vision_erreur(monkeypatch, tmp_path):
+    """Modèle des paramètres sans capacité vision (ou absent) : erreur claire
+    le nommant, jamais un autre modèle chargé silencieusement à sa place."""
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"}])
+    with pytest.raises(llm_local.LlmError) as exc:
+        llm_local.decrire_image(str(img), url="http://x", modele="qwen-solo")
+    assert "qwen-solo" in str(exc.value)
+
+
 # ---------------------------------------- etape 21 : « Noter » (juge vision)
 
 def test_systeme_note_exige_json():
