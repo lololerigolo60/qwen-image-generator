@@ -686,7 +686,8 @@ def test_fin_llm_reactive_le_bouton_mode(monkeypatch):
 
 
 def test_thread_description_passe_le_systeme(monkeypatch):
-    """Etape 37 : le gabarit d'un mode image atteint decrire_image."""
+    """Etape 37 : le gabarit d'un mode image atteint decrire_image.
+    Bug 12/12/2026 : le modèle des paramètres y est également transmis."""
     import llm_local
     import ui
     app = _faux_app_llm()
@@ -697,8 +698,10 @@ def test_thread_description_passe_le_systeme(monkeypatch):
     monkeypatch.setattr(llm_local, "decrire_image",
                         lambda chemin, **k: appels.setdefault("kw", k)
                         and "description")   # setdefault renvoie k (vrai)
-    ui.Application._thread_description(app, "a.png", "avant", systeme="GAB")
+    ui.Application._thread_description(app, "a.png", "avant", systeme="GAB",
+                                       modele="gemma4:31b")
     assert appels["kw"]["systeme"] == "GAB"
+    assert appels["kw"]["modele"] == "gemma4:31b"
     assert appels.get("libere") == "http://x"   # VRAM rendue (existant)
     assert app.file.get_nowait() == ("llm_resultat", "avant", "description")
 
@@ -728,6 +731,8 @@ def test_demarrer_mode_image_exige_une_selection(monkeypatch):
     assert app._llm_occupe is True
     assert _FauxThreadLLM.lances[0][0] == "a.png"
     assert _FauxThreadLLM.lances[0][-1] == "GAB IMAGE"
+    # Bug 12/12/2026 : le modèle des paramètres précède le système.
+    assert _FauxThreadLLM.lances[0][-2] == "m1"
 
 
 def test_thread_reecriture_poste_llm_reecriture(monkeypatch):
@@ -1220,6 +1225,27 @@ def test_demarrer_description_exige_une_selection(monkeypatch):
     assert len(_FauxThreadLLM.lances) == 1
     assert app._llm_occupe is True
     assert _FauxThreadLLM.lances[0][0] == "a.png"  # instantané du chemin
+
+
+def test_demarrer_description_passe_le_modele_des_parametres(monkeypatch):
+    """Bug 12/12/2026 : « Décrire » (galerie) comme le descripteur doit
+    utiliser le modèle choisi dans les paramètres (lu au clic, comme les
+    autres opérations LLM) ; « (aucun serveur) » compte comme « aucun
+    modèle » (« »)."""
+    from types import SimpleNamespace
+    import ui
+    app = _faux_app_llm_occupe(monkeypatch, False)
+    app._historique_selection = 0
+    app._entrees_galerie = [{"chemin": "a.png"}]
+    ui.Application._demarrer_description(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert _FauxThreadLLM.lances[0][-1] == "m1"   # modele en dernier ici
+    app.option_modele_llm = SimpleNamespace(get=lambda: "(aucun serveur)")
+    app._llm_occupe = False   # le 1er clic a pose l'état occupé
+    del _FauxThreadLLM.lances[:]
+    ui.Application._demarrer_description(app)
+    assert len(_FauxThreadLLM.lances) == 1
+    assert _FauxThreadLLM.lances[0][-1] == ""
 
 
 # --------------------------------- boutons « … » des modeles personnalises

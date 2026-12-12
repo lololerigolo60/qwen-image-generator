@@ -701,3 +701,69 @@ def test_verifier_texte_affiche_json_irrecuperable_erreur(tmp_path):
             with pytest.raises(llm_local.LlmError):
                 llm_local.verifier_texte_affiche(_faux_png(tmp_path), ["p"],
                                                  "", url=s.url, timeout=5)
+
+
+# --- correctif 12/12/2026 : modele des parametres pour les juges vision
+# (memes regles que le descripteur, etape 43 : `modele` prioritaire sur la
+# selection mecanique, LlmError le nommant s'il n'est pas eligble vision).
+
+def test_noter_image_modele_des_parametres_utilise(monkeypatch, tmp_path):
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    vus = []
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"},
+                                     {"name": "gemma4:31b"}])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda url, modele, systeme, utilisateur, **k:
+                        vus.append(modele)
+                        or '{"score": 7, "remarques": "ok"}')
+    r = llm_local.noter_image(str(img), "un chat", url="http://x",
+                              modele="gemma4:31b")
+    assert r == {"score": 7, "remarques": "ok"}
+    assert vus == ["gemma4:31b"]
+
+
+def test_noter_image_modele_sans_vision_erreur(monkeypatch, tmp_path):
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"}])
+    with pytest.raises(llm_local.LlmError) as exc:
+        llm_local.noter_image(str(img), "p", url="http://x",
+                              modele="qwen-solo")
+    assert "qwen-solo" in str(exc.value)
+
+
+def test_verifier_texte_affiche_modele_des_parametres_utilise(monkeypatch,
+                                                               tmp_path):
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    vus = []
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"},
+                                     {"name": "gemma4:31b"}])
+    monkeypatch.setattr(llm_local, "discuter",
+                        lambda url, modele, systeme, utilisateur, **k:
+                        vus.append(modele)
+                        or '{"conforme": true, "texte_lu": "", "remarques": ""}')
+    r = llm_local.verifier_texte_affiche(str(img), ["Bonjour"],
+                                         url="http://x", modele="gemma4:31b")
+    assert r["conforme"] is True
+    assert vus == ["gemma4:31b"]
+
+
+def test_verifier_texte_affiche_modele_sans_vision_erreur(monkeypatch,
+                                                          tmp_path):
+    import llm_local
+    img = tmp_path / "a.png"
+    img.write_bytes(b"faux png")
+    monkeypatch.setattr(llm_local, "_modeles_vision",
+                        lambda url: [{"name": "vision-1"}])
+    with pytest.raises(llm_local.LlmError) as exc:
+        llm_local.verifier_texte_affiche(str(img), ["p"], url="http://x",
+                                         modele="qwen-solo")
+    assert "qwen-solo" in str(exc.value)

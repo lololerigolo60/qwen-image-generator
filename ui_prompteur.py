@@ -231,10 +231,14 @@ class PrompteurMixin:
         if mode["type"] == "image":
             self._statut(f"Prompteur IA : analyse « {titre} » (le premier "
                          "appel peut charger le modèle vision, ~1 min)…")
+            modele = self.option_modele_llm.get()  # bug 12/12/2026 : modèle
+            if modele == "(aucun serveur)":        # des paramètres, lu au clic
+                modele = ""
             threading.Thread(
                 target=self._thread_description,
                 args=(self._entrees_galerie[numero]["chemin"], prompt,
-                      self._reglages.get("llm_serveur", ""), mode["systeme"]),
+                      self._reglages.get("llm_serveur", ""), modele,
+                      mode["systeme"]),
                 daemon=True).start()
             return
         self._statut(f"Prompteur IA : mode « {titre} »…")
@@ -523,21 +527,26 @@ class PrompteurMixin:
         self.bouton_decrire.configure(state="disabled")
         self._statut("Prompteur IA : description de l'image (le premier "
                      "appel peut charger le modèle vision, ~1 min)…")
+        modele = self.option_modele_llm.get()  # bug 12/12/2026 : modèle
+        if modele == "(aucun serveur)":        # des paramètres, lu au clic
+            modele = ""
         threading.Thread(
             target=self._thread_description,
             args=(self._entrees_galerie[numero]["chemin"],
                   self.texte_prompt.get("1.0", "end").strip(),
-                  self._reglages.get("llm_serveur", "")),
+                  self._reglages.get("llm_serveur", ""), modele),
             daemon=True).start()
 
     def _thread_description(self, chemin, prompt_avant, serveur="",
-                            systeme=""):
+                            modele="", systeme=""):
         """Thread : decrire_image vers le modèle vision éligible ; la VRAM
         est déchargée ensuite (ruling RECHERCHE section 18 : le modèle chargé
         ne doit pas rester en mémoire). Mêmes règles que _thread_modification
         (aucun widget lu, file uniquement, annulation vérifiée) ; poste
         llm_resultat pour réutiliser l'aperçu avant/après et « Appliquer ».
-        `systeme` (étape 37) : gabarit d'analyse des modes « image »."""
+        `systeme` (étape 37) : gabarit d'analyse des modes « image ».
+        `modele` (correctif 12/12/2026) : modèle choisi dans les paramètres,
+        lu au clic par l'appelant."""
         url = None
         try:
             url = llm_local.resoudre_serveur(serveur, timeout=3)
@@ -546,7 +555,7 @@ class PrompteurMixin:
                 return
             texte = llm_local.decrire_image(
                 chemin, url=url, annulation=self._annulation_llm,
-                systeme=systeme)
+                systeme=systeme, modele=modele)
             if self._annulation_llm.is_set():
                 self.file.put(("llm_annule",))
                 return

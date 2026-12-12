@@ -62,12 +62,14 @@ def verif(monkeypatch):
     optionnelle a partir du rang `erreurs_apres` ; journalise les
     verifications, dechargements VRAM et generations dans l'ordre reel."""
     etat = SimpleNamespace(conformes=[], appels=[], url="http://llm.local",
-                           journal=[], liberees=[], erreurs_apres=None)
+                           journal=[], liberees=[], erreurs_apres=None,
+                           modeles=[])
 
     def verifier(image, cites, prompt="", url=None, timeout=llm_local.DELAI_CHAT,
-                 annulation=None):
+                 annulation=None, modele=""):
         etat.journal.append("verif")
         etat.appels.append(image)
+        etat.modeles.append(modele)
         if (etat.erreurs_apres is not None
                 and len(etat.appels) > etat.erreurs_apres):
             raise llm_local.LlmError("panne du juge")
@@ -189,7 +191,7 @@ def test_annulation_arrete_sans_relance(verif, monkeypatch):
     app = _FauxApp(moteur)
 
     def verifier(image, cites, prompt="", url=None, timeout=llm_local.DELAI_CHAT,
-                 annulation=None):
+                 annulation=None, modele=""):
         app._evenement_annule.set()
         raise llm_local.LlmAnnulee("annulee")
 
@@ -199,3 +201,18 @@ def test_annulation_arrete_sans_relance(verif, monkeypatch):
     assert ui_generation.GenerationMixin._verifier_texte_et_relancer(
         app, resultat, kw, kw) is resultat
     assert moteur.appels == [123]
+
+
+def test_modele_des_parametres_atteint_le_juge(verif):
+    """Bug 12/12/2026 : la vérification du texte doit utiliser le modèle
+    choisi dans les paramètres (r["llm_modele"]), pas la sélection
+    mécanique."""
+    verif.conformes = [True]
+    moteur = _FauxMoteur(verif.journal)
+    app = _FauxApp(moteur)
+    kw = _reglages()
+    kw["llm_modele"] = "gemma4:31b"
+    resultat = moteur.generer(**kw)
+    ui_generation.GenerationMixin._verifier_texte_et_relancer(
+        app, resultat, kw, kw)
+    assert verif.modeles == ["gemma4:31b"]

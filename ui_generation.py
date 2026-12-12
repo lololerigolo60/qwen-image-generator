@@ -719,7 +719,8 @@ class GenerationMixin:
                     return  # annule : rien n'est marque, rien n'est supprime
                 notes.append(llm_local.noter_image(
                     chemin, r["prompt"], url=url,
-                    annulation=self._evenement_annule))
+                    annulation=self._evenement_annule,
+                    modele=str(r.get("llm_modele", "") or "")))
         except llm_local.LlmError as exc:
             if not self._evenement_annule.is_set():
                 self.file.put(("statut", f"Meilleur de N : juge indisponible — {exc}"))
@@ -811,7 +812,8 @@ class GenerationMixin:
                     image.save(chemin, format="PNG")
                     verdict = llm_local.verifier_texte_affiche(
                         chemin, cites, r.get("prompt", ""), url=url,
-                        annulation=self._evenement_annule)
+                        annulation=self._evenement_annule,
+                        modele=str(r.get("llm_modele", "") or ""))
                     if verdict["conforme"]:
                         return True
             return False

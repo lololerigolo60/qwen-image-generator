@@ -1577,3 +1577,30 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   utilisateur ; pyflakes : 2 avis préexistants (tests/test_ui.py:826/848,
   import SimpleNamespace inutilisé) laissés tels quels ;
   suite : `pytest -q` → 360/360.
+- E44 (2026-12-12) : meme correctif que E43 applique aux trois flux judges
+  restants, sur demande : « Décrire » (galerie), « Noter » (« meilleur de
+  N ») et « vérifier le texte » utilisent desormais le modèle choisi dans
+  les paramètres au lieu de la sélection mécanique. Pour les fils de
+  génération (« meilleur de N », vérification du texte) : r["llm_modele"]
+  transmis à noter_image / verifier_texte_affiche (nouveau parametre
+  `modele=""` en dernier, docstring a l'appui). Pour le prompteur
+  (« Décrire », et au passage le mode créatif « image » qui partage
+  _thread_description — hors demande litterale, meme classe de bug) :
+  widget lu au clic, « (aucun serveur) » => « », modele insere avant
+  systeme (systeme reste en dernier). Garde d'eligibilite vision
+  commune extraite dans llm_local._modele_vision_eligu (message
+  byte-identique a celui de E43 ; decrire_image refactore pour s'en
+  servir) : modèle choisi DOIT etre eligble vision, LlmError le nommant
+  sinon, jamais un autre modèle charge a sa place ; vide => sélection
+  mécanique inchangée (etapes 20-21-23). Le bug 2 de E43 (insertion
+  perdue dans une zone disabled) ne vise pas ces flux (l'apercu est
+  insere avant desactivation ; noter/vérifier ne postent que des
+  statuts) ; la note E43 « hors perimetre » est donc soldee. 7 tests
+  nouveaux (4 llm_local, 1 meilleur de N, 1 texte affiche, 1 ui) + 2
+  existants etendus (thread description, mode image) ; doubles
+  d'annulation locaux mis a jour (modele="") ; documentation
+  readme.txt (decompte 360 -> 367) ; la ligne « 327 au total » du
+  README.md n'est PAS touchee : minor differe M4, décision utilisateur ;
+  pyflakes : 2 avis preexistants (tests/test_ui.py, import
+  SimpleNamespace inutilise) laisses tels quels ;
+  suite : `pytest -q` -> 367/367.

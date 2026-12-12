@@ -58,11 +58,12 @@ def juge(monkeypatch):
     """Juge fictif : scores préchargés (un par appel), erreur optionnelle à
     partir du rang `erreurs_apres` ; note les déchargements de VRAM."""
     etat = SimpleNamespace(scores=[], appels=[], url="http://llm.local",
-                           erreurs_apres=None, liberees=[])
+                           erreurs_apres=None, liberees=[], modeles=[])
 
     def noter(image, prompt, url=None, timeout=llm_local.DELAI_CHAT,
-              annulation=None):
+              annulation=None, modele=""):
         etat.appels.append(image)
+        etat.modeles.append(modele)
         if (etat.erreurs_apres is not None
                 and len(etat.appels) > etat.erreurs_apres):
             raise llm_local.LlmError("panne du juge")
@@ -151,7 +152,7 @@ def test_annulation_arrete_le_notage_sans_marquer(tmp_path, monkeypatch):
     etat = SimpleNamespace(liberees=[])
 
     def noter(image, prompt, url=None, timeout=llm_local.DELAI_CHAT,
-              annulation=None):
+              annulation=None, modele=""):
         app._evenement_annule.set()
         raise llm_local.LlmAnnulee("annulée")
 
@@ -163,3 +164,14 @@ def test_annulation_arrete_le_notage_sans_marquer(tmp_path, monkeypatch):
     ui.Application._meilleur_de_n(app, chemins, {"prompt": "p", "garder_k": 2})
     assert all(n is None for n in _notes(chemins))
     assert etat.liberees == ["u"]  # LLM déchargé même annulé
+
+
+def test_modele_des_parametres_atteint_le_juge(tmp_path, juge):
+    """Bug 12/12/2026 : « meilleur de N » doit noter avec le modèle choisi
+    dans les paramètres (r["llm_modele"]), pas la sélection mécanique."""
+    juge.scores = [{"score": 5.0, "remarques": ""}] * 3
+    chemins = _images(tmp_path, 3)
+    ui.Application._meilleur_de_n(_FauxApp(), chemins,
+                                  {"prompt": "p", "garder_k": 2,
+                                   "llm_modele": "gemma4:31b"})
+    assert juge.modeles == ["gemma4:31b"] * 3

@@ -307,6 +307,21 @@ def _modeles_vision(url, timeout=DELAI_LISTE):
                   key=lambda m: (m.get("size") or 0, m["name"]))
 
 
+def _modele_vision_eligu(url, modele=""):
+    """Le modèle retenu pour un appel vision : celui choisi dans les
+    paramètres s'il est éligible (capacité « vision », correctif 12/12/2026 ;
+    LlmError le nommant sinon, jamais un autre modèle chargé à sa place),
+    sinon la sélection mécanique des étapes 20-21-23 (le plus petit
+    éligible, _modeles_vision). Vide : mécanique inchangée."""
+    eligibles = [m["name"] for m in _modeles_vision(url)]
+    if modele and modele not in eligibles:
+        raise LlmError(
+            f"Le modèle « {modele} » choisi dans les paramètres n'est pas "
+            "éligible à la vision sur ce serveur (capacité « vision » "
+            "requise) ; choisissez un modèle vision dans les paramètres.")
+    return modele or eligibles[0]
+
+
 def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None,
                   systeme="", modele=""):
     """Etape 20 : décrit une image (chemin local) en texte prêt à servir de
@@ -327,13 +342,7 @@ def decrire_image(image, url=None, timeout=DELAI_CHAT, annulation=None,
             brut = f.read()
     except OSError as exc:
         raise LlmError(f"Image illisible ({image}) : {exc}.") from exc
-    eligibles = [m["name"] for m in _modeles_vision(url)]
-    if modele and modele not in eligibles:
-        raise LlmError(
-            f"Le modèle « {modele} » choisi dans les paramètres n'est pas "
-            "éligible à la vision sur ce serveur (capacité « vision » "
-            "requise) ; choisissez un modèle vision dans les paramètres.")
-    modele_retenu = modele or eligibles[0]
+    modele_retenu = _modele_vision_eligu(url, modele)
     return discuter(url, modele_retenu, (systeme or SYSTEME_DESCRIPTION),
                     "Describe this image.",
                     timeout=timeout, annulation=annulation,
@@ -385,16 +394,20 @@ def _parser_note(texte):
     return {"score": score, "remarques": str(donnees.get("remarques") or "")}
 
 
-def noter_image(image, prompt, url=None, timeout=DELAI_CHAT, annulation=None):
+def noter_image(image, prompt, url=None, timeout=DELAI_CHAT, annulation=None,
+                modele=""):
     """Etape 21 : note une image générée avec le prompt qui l'a produite :
     {"score": nombre, "remarques": texte}. Le juge est un modèle vision
     local choisi mécaniquement (_modeles_vision, comme l'étape 20) ; la
     réponse est exigée en JSON strict mais le parsing tolère les dérives
     de format (RECHERCHE section 20). `url` non fournie : resoudre_serveur.
-    La VRAM n'est pas déchargée ici (l'appelant le fait, étape 22)."""
+    La VRAM n'est pas déchargée ici (l'appelant le fait, étape 22).
+    `modele` (correctif 12/12/2026) : modèle choisi dans les paramètres,
+    prioritaire sur la sélection mécanique ; DOIT être éligible vision
+    (LlmError le nommant sinon). Vide : mécanique inchangée."""
     if url is None:
         url = resoudre_serveur()
-    modele = _modeles_vision(url)[0]["name"]
+    modele = _modele_vision_eligu(url, modele)
     texte = discuter(url, modele, SYSTEME_NOTE, f"Prompt: {prompt}",
                      timeout=timeout, annulation=annulation,
                      images=[_lire_base64(image)])
@@ -462,15 +475,18 @@ def _parser_verification(texte):
 
 
 def verifier_texte_affiche(image, cites, prompt="", url=None,
-                           timeout=DELAI_CHAT, annulation=None):
+                           timeout=DELAI_CHAT, annulation=None, modele=""):
     """Etape 23 : verifie que le texte demande (`cites`, extrait du prompt
     par extraire_texts_cites) est bien rendu dans l'image : renvoie
     {"conforme": bool, "texte_lu": str, "remarques": str}. Le juge est un
     modele vision local choisi mecaniquement (comme les etapes 20-21) ; la
-    VRAM n'est pas dechargee ici (l'appelant le fait, comme l'etape 22)."""
+    VRAM n'est pas dechargee ici (l'appelant le fait, comme l'etape 22).
+    `modele` (correctif 12/12/2026) : modele choisi dans les parametres,
+    prioritaire sur la selection mecanique ; DOIT etre eligible vision
+    (LlmError le nommant sinon). Vide : mecanique inchangee."""
     if url is None:
         url = resoudre_serveur()
-    modele = _modeles_vision(url)[0]["name"]
+    modele = _modele_vision_eligu(url, modele)
     demande = ("Text that MUST be rendered in the image, exactly: "
                + " | ".join(cites))
     if prompt:
