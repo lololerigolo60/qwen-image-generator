@@ -236,9 +236,11 @@ class Application(GenerationMixin, EditionMixin, ParametresMixin, GalerieMixin, 
         self._construire_interface()
         self._appliquer_fichier(self._reglages)
         self.protocol("WM_DELETE_WINDOW", self._fermer)
-        # Boucles de fond : vidage de la file + rafraîchissement mémoire GPU.
+        # Boucles de fond : vidage de la file + rafraîchissement mémoire GPU
+        # + dossier surveillé entree/ (etape 30 ; voir _verifier_entree).
         self.after(100, self._traiter_file)
         self.after(2000, self._rafraichir_memoire)
+        self.after(2000, self._verifier_entree)
         # T3.1 : préremplit la liste des modèles LLM locaux au démarrage
         # (silencieux si aucun serveur ne répond ; message clair au clic).
         threading.Thread(target=self._thread_modeles_llm, daemon=True).start()

@@ -1347,3 +1347,27 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   préexistants moteur.py). Documentation : RECHERCHE.md §28.
   NON VERIFIE : génération réelle via le client de démonstration contre
   un serveur réel et un GPU réel (test manuel, étape 34).
+- E30 (2026-12-12) : étape 30, dossier surveillé. surveille.py (stdlib
+  seule) : ingerer(dossier, file, reglages) transforme chaque .txt non
+  vide DÉPOSÉ DIRECTEMENT dans entree/ en travail de la file (réglages de
+  base figés, prompt = contenu du fichier) puis le déplace vers
+  entree/traites/ (suffixe _1, _2... si homonyme) : le déplacement EST la
+  réservation, donc un fichier verrouillé par un éditeur (OSError au
+  renommage sous Windows) est repris au cycle suivant et un fichier déjà
+  ingéré ne l'est jamais deux fois, sans fichier d'état. .txt vide ou
+  illisible : déplacé mais sans travail. entree/ et entree/traites/ sont
+  créés s'ils manquent. Crochet côté application : FileMixin.
+  _verifier_entree (ui_file.py) tourne toutes les 2 s sur le thread Tk
+  (after, planifié dans Application.__init__) : ajoute les travaux avec
+  les réglages courants (_collecter_reglages), sauve, redessine la file
+  et affiche le statut ; le worker tenant un instantané, un dépôt pendant
+  une génération en cours sera pris au lancement suivant (le statut le
+  signale). Pas de lancement automatique : le plan dit « devient un
+  travail de la file ». serveur.py : commentaire seul (l'observateur vit
+  côté application, le polling du worker est inchangé). Tests : 6 nouveaux
+  dans tests/test_surveille.py (ingerer pur + crochet sur stub, aucun
+  fichier d'état, aucun GPU) = 315 passed ; gate : py_compile 0, pyflakes
+  (2 avis préexistants moteur.py). Documentation : RECHERCHE.md §29.
+  NON VERIFIE : génération réelle déclenchée par un dépôt dans entree/
+  (test manuel, étape 34) ; le chemin « fichier verrouillé » repose sur
+  le contrat PermissionError d'os.rename sous Windows, non testé.

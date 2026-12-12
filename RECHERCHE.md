@@ -1572,3 +1572,54 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 
 - Génération réelle à travers client_demo (vrai serveur lancé, vrai GPU,
   vraie annulation pendant l'attente) : session de test manuel, étape 34.
+
+## §29 — Etape 30 : Dossier surveillé (12/12/2026)
+
+### Arbitrages
+
+- Hôte : l'application (FileMixin._verifier_entree dans ui_file.py), pas
+  le serveur API : les travaux deviennent visibles dans l'UI de la file,
+  et il n'y a qu'UN hôte pour entree/ (pas de double ingestion entre deux
+  processus qui écraseraient file_travaux.json, risque déjà documenté en
+  §27). Le worker du serveur garde son polling 0,5 s (commentaire mis à
+  jour, comportement inchangé).
+- Déplacement vers entree/traites/ = réservation : os.rename est
+  atomique, donc (1) un fichier encore verrouillé par un éditeur lève
+  OSError au renommage sous Windows et est repris au cycle suivant,
+  (2) un fichier déjà ingéré ne l'est jamais deux fois, sans fichier
+  d'état ni liste de noms mémorisés. Homonyme dans traites/ : suffixe
+  _1, _2...
+- Pas de lancement automatique de la file : le plan dit « chaque .txt
+  déposé dans entree/ DEVIENT UN TRAVAIL DE LA FILE » ; c'est tout. Le
+  worker de la file tenant un instantané (cf. _lancer_file), un dépôt
+  pendant une génération en cours sera pris au lancement suivant, et le
+  statut affiché le signale.
+- Réglages des travaux : sortie de _collecter_reglages() (figés par
+  travail, même sémantique que le bouton « Ajouter à la file ») ; pas de
+  configuration.valider() ici, la source est déjà validée côté app.
+- .txt vide ou illisible : déplacé dans traites/ (visible pour
+  l'utilisateur) mais aucun travail créé, pas d'entrée d'erreur dans la
+  file (minimalisme ; un prompt vide échouerait de toute façon au
+  démarrage de la génération).
+- Nom de fonction ASCII sans accent (ingerer), comme les autres du
+  projet (creer_travail, resoudre_wildcards...).
+
+### Test
+
+- TDD : 6 tests dans tests/test_surveille.py vus ROUGES d'abord
+  (ModuleNotFoundError, puis AttributeError sur le stub), puis VERTS.
+  Ingérer testé en pur (tmp_path) : ordre alphabétique, prompt dépouillé,
+  base conservée, déplacements, doublons, dossier créé, non-récursion.
+  Le crochet est testé sur stub (motif test_ui.py) : ajout, une seule
+  sauve, statut, replifiage toutes les 2000 ms, seconde passe sans effet.
+- Suite complète : 315 passed ; gate : py_compile 0, pyflakes clean hors
+  les 2 avis préexistants (moteur.py:1060, moteur.py:1389).
+
+### Non vérifié
+
+- Génération réelle déclenchée par un dépôt dans entree/ (vrai GPU,
+  vrais fichiers déposés pendant que la file tourne) : session de test
+  manuel, étape 34.
+- Le chemin « fichier verrouillé » repose sur le contrat PermissionError
+  d'os.rename sous Windows : non testé (un test stable exigerait de
+  tenir un fichier ouvert sur Windows, fragile en CI).

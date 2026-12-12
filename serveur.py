@@ -114,8 +114,8 @@ class ServeurAPI:
                     self._file[idx]["erreur"] = ""
                     self._occupe = True
             if idx is None:
-                # ponytail: sondage 0,5 s + reveil par POST /generer ; un
-                # observe sur dossier (etape 30) remplacera le polling.
+                # ponytail: sondage 0,5 s + reveil par POST /generer (le
+                # dossier surveille de l'etape 30 vit cote application).
                 self._eve.wait(0.5)
                 self._eve.clear()
                 continue

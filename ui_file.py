@@ -284,6 +284,26 @@ class FileMixin:
         ctk.CTkButton(dlg, text="Ajouter à la file",
                       command=valider).pack(pady=10)
 
+    # ------------------------------------------------- Etape 30 : entree/
+
+    def _verifier_entree(self):
+        """Dossier surveillé : les .txt de entree/ deviennent des travaux de
+        la file (déplacés dans entree/traites/ par surveille.ingerer).
+        Tourne sur le thread Tk (after) : aucune course avec le redraw de la
+        file. Le worker de la file tenant un instantané (see _lancer_file),
+        un dépôt pendant une génération en cours attendra le lancement
+        suivant ; le statut le signale."""
+        import surveille
+        n = surveille.ingerer(surveille.CHEMIN_ENTREE, self._file_travaux,
+                              self._collecter_reglages())
+        if n:
+            file_travaux.sauver(self._file_travaux)
+            self._rafraichir_file_travaux()
+            self._statut(
+                f"Dossier surveillé : {n} travail(s) ajouté(s) depuis "
+                f"entree/ (lancés par « Lancer la file »).")
+        self.after(2000, self._verifier_entree)
+
     def _thread_file(self, travaux):
         """Worker T2.1 : exécute les travaux l'un après l'autre sur le même
         pipeline (rechargement seulement si doit_recharger). Ne touche AUCUN
