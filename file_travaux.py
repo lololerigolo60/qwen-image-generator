@@ -143,3 +143,70 @@ def produire_variables(prompt: str) -> list:
                else [v.strip() for v in morceau.split("|")]
                for i, morceau in enumerate(morceaux)]
     return ["".join(cle) for cle in itertools.product(*groupes)]
+
+
+# ---------------------------------------------------------------------------
+# Etape 24 : wildcards __nom__ lus dans wildcards/nom.txt, combinables avec
+# {a|b} : la résolution a lieu à la création des travaux (même mode que les
+# variables), jamais pendant la génération.
+
+# Nom de wildcard : lettres, chiffres, _ et - (« corpus:fichier » de l'étape
+# 25 ajoutera « : » ici le moment venu).
+_WILDCARD = re.compile(r"__([A-Za-z0-9_-]+)__")
+
+# Au-delà de ce nombre de travaux, le dialogue de lot demande confirmation.
+SEUIL_CONFIRMATION_LOT = 200
+
+
+def charger_wildcards(nom: str, dossier: str | None = None) -> list:
+    """Lit wildcards/nom.txt : une entrée par ligne non vide (espaces
+    retirés, BOM toléré). Dossier par défaut : wildcards/ à côté de ce
+    module. Fichier absent, vide ou illisible -> ValueError explicite."""
+    base = dossier if dossier is not None else os.path.join(_DOSSIER, "wildcards")
+    chemin = os.path.join(base, f"{nom}.txt")
+    try:
+        with open(chemin, encoding="utf-8-sig") as f:
+            lignes = [l.strip() for l in f if l.strip()]
+    except OSError:
+        raise ValueError(f"Wildcard inconnu : {chemin}") from None
+    if not lignes:
+        raise ValueError(f"Wildcard vide : {chemin}")
+    return lignes
+
+
+def resoudre_wildcards(prompt: str, dossier: str | None = None, rng=None) -> str:
+    """Remplace chaque __nom__ par un tirage dans wildcards/nom.txt (rng
+    injectable pour le déterminisme à seed fixe ; défaut : random au module,
+    même contrat que tirer_variables)."""
+    source = rng if rng is not None else random
+    return _WILDCARD.sub(
+        lambda m: source.choice(charger_wildcards(m.group(1), dossier)),
+        prompt)
+
+
+def produire_wildcards(prompt: str, dossier: str | None = None) -> list:
+    """Décline chaque __nom__ en produit cartésien : une entrée par
+    combinaison (même ordre que produire_variables)."""
+    morceaux = _WILDCARD.split(prompt)
+    groupes = [[morceau] if i % 2 == 0
+               else charger_wildcards(morceau, dossier)
+               for i, morceau in enumerate(morceaux)]
+    return ["".join(cle) for cle in itertools.product(*groupes)]
+
+
+def decliner_prompt(prompt: str, mode: str = "aucune",
+                    dossier: str | None = None, rng=None) -> list:
+    """Variantes finales d'un prompt de lot, wildcards __nom__ comprises,
+    dans le vocabulaire de mode du dialogue (« aucune », « tirage »,
+    « produit cartésien »). Wildcards résolues d'abord, puis {a|b}. Le
+    plafond SEUIL_CONFIRMATION_LOT est décidé par l'appelant (UI)."""
+    if mode == "produit cartésien":
+        sortie = []
+        for p in produire_wildcards(prompt, dossier):
+            sortie.extend(produire_variables(p))
+        return sortie
+    if mode == "tirage":
+        source = rng if rng is not None else random
+        p = resoudre_wildcards(prompt, dossier, rng=source)
+        return [tirer_variables(p, rng=source)]
+    return [prompt]

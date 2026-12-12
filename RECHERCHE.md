@@ -1275,3 +1275,67 @@ vision (`_modeles_vision`, §19, champ `size` vérifié en live).
 - Déclenchement réel sur de vraies affiches (les faux déclencheurs type
   « citation décorative » sont couverts par le systeme du juge, pas par un
   modèle réel).
+
+## §23 — Étape 24 : Wildcards `__nom__` (12/12/2026)
+
+### Vérifié
+
+- Les pièces `{a|b}` existent déjà dans file_travaux.py (T2.2) : regex
+  `_VARIABLE` (un groupe sans `|` n'est pas une variable, un littéral
+  `{json}` est préservé), `tirer_variables(prompt, rng)` (rng injectable),
+  `produire_variables` (itertools.product, la variable la plus à gauche
+  varie en dernier). Les wildcards reprennent exactement ces structures :
+  `_WILDCARD`, `resoudre_wildcards`, `produire_wildcards`, même contrat.
+- Le dialogue de lot (ui_file.py) a déjà le menu de mode des variables
+  (« aucune », « tirage », « produit cartésien ») ; les wildcards suivent
+  le MEME menu via `decliner_prompt`, d'où la combinabilité immédiate.
+- Pas de clé de configuration neuve : `wildcards/nom.txt` est une
+  convention de dossier à côté du module (file_travaux._DOSSIER), donc pas
+  de round-trip config.json à tester. Lecture utf-8-sig (BOM toléré),
+  même motif que « Depuis .txt… » du dialogue.
+
+### Rulings
+
+- Ruling : la résolution a lieu à la CREATION des travaux (dialogue de
+  lot), jamais pendant la génération : la « confirmation au-delà de 200
+  travaux » du plan n'a de sens qu'ici, et les travaux ont des réglages
+  figés (rejeu déterministe). Le chemin de génération simple
+  (ui_generation) ne résout pas `__nom__` ; si un jour besoin, les
+  fonctions sont réutilisables telles quelles.
+- Ruling : combinabilité `__nom__` + `{a|b}` = wildcards résolus D'ABORD
+  (tirage ou extension), puis le mode {a|b} appliqué au résultat. Mode
+  « aucune » : `__nom__` reste tel quel (même principe que `{json}`
+  littéral). Un seul rng pour les deux en mode « tirage » (déterminisme
+  commun).
+- Ruling : regex de nom `__([A-Za-z0-9_-]+)__` ; l'étape 25
+  (`__corpus:fichier__`) ajoutera « : » à la classe le moment venu (un
+  nom de fichier Windows ne peut pas contenir « : », le préfixe demandera
+  un traitement spécial de toute façon).
+- Ruling : fichier absent / vide / illisible -> ValueError au message
+  explicite (dialogue : showerror, aucun travail ajouté) ; lignes vides
+  ignorées, espaces retirés.
+- Ruling : « plafonné » = porte de confirmation, PAS troncature : au-delà
+  de SEUIL_CONFIRMATION_LOT = 200 TRAVAUX (pas images), le dialogue
+  demande confirmation ; annuler -> rien n'est ajouté. Le dialogue
+  construit désormais TOUS les travaux avant l'ajout (l'ancien code
+  ajoutait au fil de l'eau).
+- Ruling : « aléatoire seedé » = rng injectable (random.Random(seed) :
+  déterminisme testé) ; le dialogue n'expose pas de champ seed (comportement
+  identique à l'actuel tirage {a|b} : random au module). La reproductibilité
+  par travail passe par r["seed"], c'est un autre axe.
+
+### Test
+
+- RED : tests/test_wildcards.py (8 tests) -> 8 failed (AttributeError :
+  charger_wildcards / decliner_prompt absents).
+- GREEN : 262 passed (254 + 8) ; gate : py_compile 0, pyflakes (2 avis
+  préexistants moteur.py), pytest 262 passed.
+- Déterminisme à seed fixe exigé par le plan : couvert
+  (test_tirage_deterministe_a_seed_fixe, test_tirage_combinable). Ordre du
+  produit cartésien vérifié (même ordre que produire_variables).
+
+### Non vérifié
+
+- Dialogue de confirmation au-delà de 200 travaux (UI, pas de Tk en test ;
+  même précédent que le dialogue de lot T2.2, jamais testé).
+- Usage réel du dossier wildcards/ (fichiers réels, test manuel).

@@ -169,7 +169,8 @@ class FileMixin:
         """Bouton : dialogue « lot depuis une liste de prompts ». Chaque
         ligne (ou bloc) devient un travail de la file, avec options : N images
         par prompt, seed fixe/aléatoire, préfixe/suffixe communs (style) et
-        variables {a|b} (tirage aléatoire ou produit cartésien)."""
+        variables {a|b} / wildcards __nom__ (tirage aléatoire ou produit
+        cartésien ; wildcards lus dans wildcards/nom.txt)."""
         dlg = ctk.CTkToplevel(self)
         dlg.title("Lot depuis une liste de prompts")
         dlg.geometry("540x480")
@@ -229,7 +230,7 @@ class FileMixin:
 
         ligne_var = ctk.CTkFrame(dlg, fg_color="transparent")
         ligne_var.pack(fill="x", padx=8, pady=(6, 0))
-        ctk.CTkLabel(ligne_var, text="variables {a|b} :").pack(side="left")
+        ctk.CTkLabel(ligne_var, text="variables {a|b} / wildcards __nom__ :").pack(side="left")
         mode_var = ctk.CTkOptionMenu(ligne_var, width=160, values=(
             "aucune", "tirage", "produit cartésien"))
         mode_var.pack(side="left", padx=(4, 0))
@@ -251,24 +252,33 @@ class FileMixin:
             n = int(float(curseur_n.get()))
             prefixe = champ_prefixe.get()
             suffixe = champ_suffixe.get()
-            tirage = mode_var.get() == "tirage"
-            produit = mode_var.get() == "produit cartésien"
-            ajoutes = 0
-            for p in prompts:
-                variantes = (file_travaux.produire_variables(p) if produit
-                             else [file_travaux.tirer_variables(p) if tirage else p])
-                for v in variantes:
-                    r = dict(base)
-                    r["prompt"] = prefixe + v + suffixe
-                    r["nombre_images"] = n
-                    if case_aleatoire.get():
-                        r["seed"] = -1
-                    file_travaux.ajouter(
-                        self._file_travaux, file_travaux.creer_travail(r))
-                    ajoutes += 1
+            mode = mode_var.get()
+            # E24 : tout est décliné d'abord (wildcards __nom__ comprises),
+            # puis confirmation au-delà du seuil, puis ajout.
+            nouveaux = []
+            try:
+                for p in prompts:
+                    for v in file_travaux.decliner_prompt(p, mode):
+                        r = dict(base)
+                        r["prompt"] = prefixe + v + suffixe
+                        r["nombre_images"] = n
+                        if case_aleatoire.get():
+                            r["seed"] = -1
+                        nouveaux.append(file_travaux.creer_travail(r))
+            except ValueError as exc:  # wildcard inconnu ou vide
+                messagebox.showerror("Lot", str(exc), parent=dlg)
+                return
+            if len(nouveaux) > file_travaux.SEUIL_CONFIRMATION_LOT \
+                    and not messagebox.askyesno(
+                            "Lot", f"{len(nouveaux)} travaux vont être ajoutés "
+                            f"(au-delà de {file_travaux.SEUIL_CONFIRMATION_LOT})."
+                            f" Continuer ?", parent=dlg):
+                return
+            for t in nouveaux:
+                file_travaux.ajouter(self._file_travaux, t)
             file_travaux.sauver(self._file_travaux)
             self._rafraichir_file_travaux()
-            self._statut(f"Lot importé : {ajoutes} travail(s) ajouté(s) à la file.")
+            self._statut(f"Lot importé : {len(nouveaux)} travail(s) ajouté(s) à la file.")
             dlg.destroy()
 
         ctk.CTkButton(dlg, text="Ajouter à la file",

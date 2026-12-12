@@ -1220,3 +1220,25 @@ Ruling (revue finale) : une ligne orpheline "assert stochastic.config.shift_term
   qualite reelle du juge en lecture de texte (generation reelle, test manuel
   etape 34) ; declenchement sur de vraies affiches (faux positifs des
   citations decoratives couverts par le systeme du juge, pas par un modele).
+
+- E24 (2026-12-12) : etape 24, wildcards. Syntaxe __nom__ resolue depuis
+  wildcards/nom.txt (une entree par ligne non vide, BOM tolerance) et
+  combinable avec {a|b} : file_travaux.charger_wildcards (fichier absent ou
+  vide -> ValueError explicite), resoudre_wildcards (tirage seede, rng
+  injectable, meme contrat que tirer_variables), produire_wildcards
+  (produit cartesien, meme ordre que produire_variables) et decliner_prompt
+  (entree unifiee : wildcards resolus d'abord, puis le mode {a|b} existant
+  « aucune » / « tirage » / « produit cartesien » du dialogue de lot).
+  Dialogue de lot (ui_file) : resolution a la CREATION des travaux, tous
+  les travaux construits avant l'ajout, confirmation (askyesno) au-delà de
+  SEUIL_CONFIRMATION_LOT = 200 travaux (annulation -> rien ajoute),
+  wildcard inconnu -> showerror sans ajout. Pas de cle de configuration
+  neuve (wildcards/ = convention de dossier a cote du module) ; le chemin
+  de generation simple ne resout pas __nom__ (la resolution a la creation
+  n'a de sens que pour les travaux ; fonctions reutilisables) ; le
+  dialogue n'expose pas de seed de declinaison (rng injectable =
+  determinisme, teste a seed fixe). Tests : 8 tests test_wildcards.py
+  dont determinisme a seed fixe (exige par le plan) = 262 passed ; gate :
+  py_compile 0, pyflakes (2 avis preexistants moteur.py). Documentation :
+  RECHERCHE.md §23. NON VERIFIE : dialogue de confirmation >200 travaux
+  (UI, pas de Tk en test) ; usage reel du dossier wildcards/ (test manuel).
